@@ -4,7 +4,9 @@
 # compilación completa del sistema (make hw). No compila nada.
 #
 # Uso (desde Reproductor/, después de make clean && make hw):
-#     ../scripts/hw/reporte-dsp.sh [carpeta]   carpeta de salida de make hw (def. output)
+#     ../scripts/hw/reporte-dsp.sh             placa de .board.mk (seleccionar_placa.sh), o la DE1-SoC
+#     ../scripts/hw/reporte-dsp.sh de1|de10    salida de esa placa (output_de1/ u output_de10/)
+#     ../scripts/hw/reporte-dsp.sh <carpeta>   cualquier otra carpeta de salida de make hw
 #
 # Deja los reportes en <carpeta>/reporte-dsp/ y muestra un resumen en la terminal:
 #     recursos.txt              filas del sistema y de dsp_filter en Resource Utilization by Entity
@@ -24,7 +26,18 @@ INSTANCIA='dsp_filter:dsp_filter'   # nodo de la jerarquía: entidad:instancia e
 
 error() { echo "ERROR: $*" >&2; exit 1; }
 
-OUT=${1:-output}
+# Misma carpeta que usa el Makefile: la placa de .board.mk o, si no existe, la DE1-SoC
+case "${1:-}" in
+    "")
+        OUT=output_de1
+        if [ -f .board.mk ]; then
+            OUT=$(awk '$1 == "OUT" { print $3 }' .board.mk)
+        fi
+        ;;
+    de1|de1-soc)         OUT=output_de1 ;;
+    de10|de10-standard)  OUT=output_de10 ;;
+    *)                   OUT=$1 ;;
+esac
 [ -d "$OUT" ] || error "no existe la carpeta '$OUT'. Corra el script desde Reproductor/ después de make hw."
 OUT=$(cd "$OUT" && pwd)
 [ -f "$OUT/$SISTEMA.qpf" ] || error "no hay proyecto $SISTEMA.qpf en '$OUT'. Compile primero con make hw."
