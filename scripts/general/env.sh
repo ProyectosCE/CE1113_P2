@@ -1,10 +1,25 @@
 #!/usr/bin/env bash
 # Entorno de Quartus / Nios V / Questa.   Uso:  source ~/quartus-tools/env.sh
-: "${ALTERA_ROOT:=/opt/altera_lite/25.1std}"
-if [ ! -d "$ALTERA_ROOT/quartus" ]; then
-    echo "ERROR: no encuentro Quartus en '$ALTERA_ROOT/quartus' (exporte ALTERA_ROOT)." >&2
+
+
+# Entorno de Quartus / Nios V / Questa.
+if [ -z "$ALTERA_ROOT" ]; then
+    for _dir in "$HOME/altera_lite/25.1std" "/opt/altera_lite/25.1std" "$HOME/intelFPGA_lite/25.1std" "/opt/intelFPGA_lite/25.1std"; do
+        if [ -d "$_dir/quartus" ]; then
+            ALTERA_ROOT="$_dir"
+            break
+        fi
+    done
+    unset _dir
+fi
+
+if [ -z "$ALTERA_ROOT" ] || [ ! -d "$ALTERA_ROOT/quartus" ]; then
+    echo "ERROR: no encuentro Quartus en ~/altera_lite/25.1std ni /opt/altera_lite/25.1std (exporte ALTERA_ROOT)." >&2
     return 1 2>/dev/null || exit 1
 fi
+export ALTERA_ROOT
+
+
 export ALTERA_ROOT
 export QUARTUS_ROOTDIR="$ALTERA_ROOT/quartus"
 export PATH="$QUARTUS_ROOTDIR/bin:$QUARTUS_ROOTDIR/linux64:$QUARTUS_ROOTDIR/sopc_builder/bin:$ALTERA_ROOT/niosv/bin:$ALTERA_ROOT/riscfree/toolchain/riscv32-unknown-elf/bin:$ALTERA_ROOT/riscfree/debugger/gdbserver-riscv:$ALTERA_ROOT/questa_fse/bin:$PATH"

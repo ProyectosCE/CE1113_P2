@@ -30,8 +30,10 @@ static void abrir(uint32_t indice)
     abierta = 0;
     error_apertura = 0;
     bloque_len = bloque_pos = 0;
-    if (!usa_sd)
+    if (!usa_sd) {
+        tono_pista(indice);
         return;
+    }
 
     int r = fat_abrir_wav((int)indice, &archivo);
     if (r == 0)
@@ -118,8 +120,12 @@ static int muestra_sd(int16_t *izq, int16_t *der)
 int player_muestra(int16_t *izq, int16_t *der)
 {
     if (!usa_sd) {
-        *izq = *der = tono_siguiente();
-        return 1;
+        if (!tono_terminado()) {
+            *izq = *der = tono_siguiente();
+            return 1;
+        }
+        cambiar((cancion + 1u) % total, 0);
+        return 0;
     }
     if (abierta && muestra_sd(izq, der))
         return 1;
@@ -183,7 +189,7 @@ const uint8_t *player_primeros(void)      { return primeros; }
 const char *player_titulo(void)
 {
     if (!usa_sd)
-        return "Tono de prueba (441 Hz)";
+        return tono_nombre();
     if (abierta && wav.titulo[0])
         return wav.titulo;
     return fat_nombre_wav((int)cancion);
