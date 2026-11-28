@@ -215,7 +215,8 @@ Al reset cada etapa es la identidad (`b0 = 1,0`), así que con EN = 1 y sin carg
 audio pasa sin cambios. Uso por muestra: escribir CTRL (EN y CANAL) → escribir DATA_IN → esperar
 STATUS.LISTO → leer DATA_OUT. Verificado en simulación (`tests/hw/`): 12 casos de humo en Questa y
 23 pruebas en cocotb contra el modelo bit-exacto (vectores, estéreo, cambio de filtro y tiempos
-ciclo a ciclo); en la placa se probó la versión `0x01` (`tests/hex-dsp/`).
+ciclo a ciclo); en la placa se probó la versión `0x01` (`tests/hex-dsp/`). Síntesis: 586 ALMs y
+1 bloque DSP, con 7,3 ns de margen a 50 MHz ([`dsp/sintesis-modulo.md`](dsp/sintesis-modulo.md)).
 
 ### 3.10 Pantalla externa para metadatos (pendiente, fuera de la base)
 
@@ -232,7 +233,7 @@ y *VGA Controller*. Mostrará título, artista, álbum, duración, número de ca
 | `scripts/hps/gdb-server.sh` | Arranca el gdb-server de Ashling (incluido en Quartus) para el Cortex-A9 |
 | `tests/inc0-hps/` | Arranque mínimo (`start.S`), linker script de la OCRAM (`ocram.ld`), script de carga con gdb (`cargar.gdb`) y prueba de acceso a la OCRAM |
 | `tests/inc2-audio/` | Tono de 441 Hz por Line Out; verifica que el codec va a 44.1 kHz |
-| `tests/hw/` | Testbenches autoverificables de `hex_ctrl` y `dsp_filter` en Questa (`sim.sh`) |
+| `tests/hw/` | Testbenches autoverificables de `hex_ctrl` y `dsp_filter` en Questa (`sim.sh`) y pruebas de `dsp_filter` contra el modelo con cocotb (`scripts/hw/docker.sh`) |
 | `tests/hex-dsp/` | `hex_ctrl` y `dsp_filter` en la placa: cronómetro en los displays y paso directo del filtro |
 | `tests/io-adc/` | Arranque con interrupciones (vectores, pila IRQ), configuración del GIC, botones por IRQ, switches y ADC |
 
@@ -261,7 +262,7 @@ Resumen de los módulos y el requisito que cubre cada uno:
 | `sdmmc` + `fat` | Lectura de la microSD (controlador del HPS) y FAT32 | SD mediante el HPS; ≥10 canciones | Pendiente |
 | `wav` | Formato (PCM 16 bits, 8/16/44.1 kHz) y metadatos `LIST/INFO` | Formatos; metadatos | Pendiente |
 | `remuestreo` | 8/16 kHz → 44.1 kHz | Formatos (codec fijo a 44.1 kHz) | Pendiente |
-| `filtros` + `dsp` | 4 posiciones con SW[1:0]: bypass, pasa-altos, pasa-banda y ecualizador, los tres en `dsp_filter` | Filtros; latencia < 100 ms | Selección y hardware conectados; faltan los filtros |
+| `filtros` + `dsp` | 4 posiciones con SW[1:0]: bypass, pasa-altos, pasa-banda y ecualizador, los tres en `dsp_filter` | Filtros; latencia < 100 ms | Selección y hardware conectados; falta cargar los coeficientes de cada filtro |
 | `volumen` + `adc` | Ganancia desde el potenciómetro | Control de volumen | Básico |
 | `audio` | FIFO del codec | Reproducción sin cortes | Por sondeo; pendiente por interrupción |
 | `player` | Estados, botones, canción, tiempo | Controles; reproducción continua; cambio < 2 s | Básico |
@@ -307,7 +308,7 @@ directa": el programa bare metal cumple eso.
 | Reproducción continua (siguiente canción al terminar) | `player.c` | Pendiente |
 | Tiempo MM:SS en 7 segmentos (hardware) | `hex_ctrl`, `hex.c` | Hardware listo; falta llevar el tiempo de reproducción |
 | Metadatos, número de canción y filtro en pantalla | Pantalla externa, `ui.c` | Pendiente (después de la base) |
-| ≥3 filtros por switches, uno en HDL propio | `dsp_filter`, `filtros.c` | Los tres en hardware: diseño y modelo listos; falta el núcleo en HDL |
+| ≥3 filtros por switches, uno en HDL propio | `dsp_filter`, `filtros.c` | Los tres en hardware: núcleo en HDL verificado en simulación y sintetizado; falta cargar los coeficientes desde `filtros.c` |
 | Cambio de filtro < 100 ms; bypass sin distorsión | `filtros.c` | Pendiente |
 | Volumen con potenciómetro (ADC) | `adc.c`, `volumen.c` | Hardware listo; lógica pendiente |
 | Respuesta a botones < 200 ms; cambio de canción < 2 s | `player.c` | Pendiente |
@@ -317,7 +318,8 @@ directa": el programa bare metal cumple eso.
 
 - [ ] **Fase 2:** arranque desde la SD (preloader + programa en la tarjeta) para cumplir el tiempo
       de inicio tras el reset.
-- [ ] Verificación aislada del `dsp_filter` (*testbench*, casos y resultados documentados).
+- [x] Verificación aislada del `dsp_filter` (*testbench*, casos y resultados documentados en
+      [`../tests/hw/README.md`](../tests/hw/README.md)).
 - [ ] Reporte de recursos (sistema completo y `dsp_filter` por separado) y de potencia
       (PowerPlay Power Analyzer), con la discusión de la partición hardware/software.
 - [ ] Justificar o quitar `jtag_uart_0`.
