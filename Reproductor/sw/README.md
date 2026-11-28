@@ -51,8 +51,8 @@ sw/
 
 | Módulo | Función | Estado |
 |---|---|---|
-| `player` | Estados, botones, abre el WAV de la canción actual y entrega sus muestras ya remuestreadas a 44.1 kHz (`player_muestra`); avanza solo al terminar | Listo |
-| `filtros` | Selección con SW[1:0] y procesamiento por muestra | Bypass y filtro en hardware conectados; filtros de software **pendientes** |
+| `player` | Estados (detenido, reproduciendo, pausado), controles (`KEY0`: play/pausa, `KEY1`: stop, `KEY2`: anterior, `KEY3`: siguiente), abre el WAV de la canción actual y entrega sus muestras remuestreadas a 44.1 kHz (`player_muestra`), tiempo transcurrido y avance automático al terminar | Listo |
+| `filtros` | Selección con `SW[1:0]` (`00`: bypass, `01`: filtro 1, `10`: filtro 2, `11`: filtro 3) y procesamiento por muestra en `dsp_filter` | Bypass y `dsp_filter` conectados; falta cargar los coeficientes de cada filtro y procesar los dos canales |
 | `volumen` | Factor de ganancia a partir del ADC | Básico (lineal); pendiente curva logarítmica |
 | `ui` | HEX (MM:SS, canción), LEDs (filtro y estado), consola; llama a `pantalla` | Listo |
 | `pantalla` | VGA: título, artista, álbum, archivo y formato; canción N de M; estado; tiempo con barra; volumen; filtro activo; lista de canciones | Listo |
@@ -67,11 +67,11 @@ Sirve como prueba de humo de toda la base:
 
 | Acción | Resultado |
 |---|---|
-| Arranque | La consola muestra `hex_ctrl`, `dsp_filter`, la SD (bus, capacidad) y la lista de `.wav` |
-| KEY0 | Play / pausa de la canción actual; el tiempo corre en HEX3–0 |
-| KEY1 | Stop: vuelve al inicio de la canción, tiempo a 00:00 |
-| KEY2 / KEY3 | Canción anterior / siguiente de la SD, número en HEX5–4; la consola muestra título, artista, álbum y duración |
-| SW[1:0] | Filtro: 0 bypass, 1 hardware, 2 y 3 software (pendientes); se ve en LEDR[1:0] |
+| Arranque | La consola muestra el estado de `hex_ctrl`, `dsp_filter`, la SD (bus, capacidad), FAT y la lista de `.wav` (si no hay `.wav`, usa 10 tonos de prueba) |
+| KEY0 | Play / pausa de la canción actual (o tono de prueba); el tiempo corre en HEX3–0 |
+| KEY1 | Stop: vuelve al inicio de la canción, silencio y tiempo a 00:00 |
+| KEY2 / KEY3 | Canción anterior / siguiente (de la SD o tonos de prueba), número en HEX5–4; la consola muestra título, artista, álbum y duración |
+| SW[1:0] | Filtro: 0 bypass, 1 pasa-altos, 2 pasa-banda, 3 ecualizador (todos en `dsp_filter`); se ve en LEDR[1:0]. Por ahora el hardware es paso directo y las posiciones 2 y 3 todavía no lo usan |
 | Potenciómetro | Volumen |
 | LEDR8 / LEDR9 | Reproduciendo / pausado |
 
