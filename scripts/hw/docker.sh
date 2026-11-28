@@ -88,8 +88,9 @@ case "$1" in
             fallas=0
             for sv in "$@"; do
                 top=$(basename "$sv" .sv)
+                dir=$(dirname "$sv")    # todos los .sv del módulo (vga_texto usa dos)
                 if verilator --lint-only -Wall -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM \
-                        --top-module "$top" "$sv"; then
+                        --top-module "$top" "$dir"/*.sv; then
                     echo "OK: $top"
                 else
                     echo "FALLA: $top"
