@@ -75,8 +75,9 @@ make hw      # ~10 min la primera vez: Platform Designer + síntesis + fitter
 make prog    # programa la FPGA (hay que repetirlo cada vez que se apaga la placa)
 ```
 
-`make hw` debe terminar con `Bitstream: .../output/reproductor.sof`. El log completo queda en
-`Reproductor/output/build.log`.
+`make hw` compila para la DE1-SoC; para la DE10-Standard use `make hw BOARD=de10` (o
+`./seleccionar_placa.sh de10` una vez). Debe terminar con `Bitstream: .../output_de1/reproductor.sof`
+(`output_de10/` en la DE10). El log completo queda en `Reproductor/output_de1/build.log`.
 
 ## Paso 5 — (Opcional) Simular el hardware propio
 

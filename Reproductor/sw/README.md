@@ -41,7 +41,7 @@ sw/
 | `leds`, `switches` | PIO | Listo |
 | `keys` | Botones por interrupción (GIC ID 73); entrega eventos al lazo principal | Listo |
 | `adc` | LTC2308, conversión continua | Listo |
-| `audio` | Audio Core por interrupción (GIC ID 72) con cola de 2048 tramas; si la cola se vacía manda silencio | Listo |
+| `audio` | Audio Core por interrupción (GIC ID 72) con cola de 4096 muestras estéreo (unos 93 ms, `AUDIO_COLA`); si la cola se vacía manda silencio | Listo |
 | `hex` | `hex_ctrl_0` | Listo |
 | `dsp` | `dsp_filter_0`: habilitar, cargar los 15 coeficientes Q3.15, procesar una muestra de un canal, leer SATURO | Listo |
 | `vga` | `vga_texto_0`: celdas de 80x30 con copia en memoria (solo escribe lo que cambia), texto UTF-8/Latin-1 | Listo |

@@ -27,9 +27,13 @@ make clean && make hw            # compilación completa (unos 10 minutos)
 ../scripts/hw/reporte-dsp.sh     # recursos y timing de dsp_filter
 ```
 
-El script deja los reportes en `Reproductor/output/reporte-dsp/` y se niega a
+El script deja los reportes en `Reproductor/output_de1/reporte-dsp/` y se niega a
 correr si `dsp_filter.sv` es más nuevo que la compilación: `make hw` no
 recompila cuando solo cambia el RTL, por eso hay que usar `make clean` antes.
+
+Las cifras de este documento son de la DE1-SoC, la placa de la entrega. Para la DE10-Standard
+(5CSXFC6D6F31C6) se compila con `make clean && make hw BOARD=de10` y se corre
+`../scripts/hw/reporte-dsp.sh de10`, que deja los reportes en `output_de10/reporte-dsp/`.
 
 ---
 
