@@ -35,6 +35,7 @@ Todos los scripts viven en `scripts/` (los ejemplos solo tienen Makefiles), por 
 | Script | Funcion |
 |---|---|
 | `docker.sh` | Lint y simulación en Docker con Verilator y cocotb (imagen en `Dockerfile`; ver `tests/hw/README.md`) |
+| `reporte-dsp.sh` | Recursos y timing de `dsp_filter` a partir de la compilación de `make hw` (correr desde `Reproductor/`; deja los reportes en `output/reporte-dsp/`) |
 
 Plantilla de pines: `de1-soc-pines.qsf` (CLOCK, KEY, SW, LEDR, HEX0-5).
 

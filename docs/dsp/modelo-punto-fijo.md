@@ -152,8 +152,9 @@ unos −87 dBFS frente a −101 dBFS del ideal).
 secuencial ocupa un bloque DSP del Cyclone V en cualquiera de los dos casos
 (cada bloque funciona como dos multiplicadores de 18×18 o uno de 27×27). Lo
 que crece es el ancho de los registros de estado (8 bits más por cada `x` e
-`y` guardado) y del acumulador (de 40 a 48 bits). Se confirmará con el
-reporte de recursos de Quartus.
+`y` guardado) y del acumulador (de 40 a 48 bits). La síntesis lo confirma:
+el multiplicador ocupa un solo bloque DSP
+([sintesis-modulo.md](sintesis-modulo.md)).
 
 ---
 

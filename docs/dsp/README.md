@@ -11,6 +11,7 @@ Diseño, modelo de referencia y verificación del filtro de audio en hardware pr
 | [`modelo-punto-fijo.md`](modelo-punto-fijo.md) | Ruta de datos en punto fijo, modelo bit-exacto y vectores de prueba para el testbench |
 | [`especificacion-modulo.md`](especificacion-modulo.md) | Especificación del módulo `dsp_filter`: registros, ruta de datos, FSM y diagramas de tiempo |
 | [`../../tests/hw/README.md`](../../tests/hw/README.md) | Verificación del RTL: prueba de humo en Questa y pruebas de cocotb contra el modelo, con casos, resultados y formas de onda |
+| [`sintesis-modulo.md`](sintesis-modulo.md) | Síntesis en Quartus: recursos del módulo, timing a 50 MHz, camino crítico y costo de tener los filtros en hardware |
 
 | Carpeta | Contenido |
 |---|---|

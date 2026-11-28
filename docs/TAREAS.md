@@ -85,7 +85,7 @@ issue de GitHub por paquete (o por viñeta grande) y una rama `feature/...` por 
 ### D. Filtros — los tres en hardware propio
 
 **Archivos:** `Reproductor/ip/dsp_filter/dsp_filter.sv`, `tests/hw/tb_dsp_filter.sv`,
-`Reproductor/sw/reproductor/filtros.c`
+`tests/hw/cocotb/`, `Reproductor/sw/reproductor/filtros.c`
 
 Los tres filtros van en `dsp_filter` (hardware propio); ninguno en software. Todos usan el mismo
 núcleo: una cascada de 3 biquads (IIR de segundo orden) que solo cambia en los coeficientes.
@@ -94,12 +94,12 @@ SW[1:0]: 0 = bypass, 1 = pasa-altos, 2 = pasa-banda, 3 = ecualizador de 3 bandas
 - [x] Elegir y diseñar los filtros: pasa-altos IIR (800 Hz), pasa-banda (300–3000 Hz) y
       ecualizador de 3 bandas. Diseño en Python, comparación FIR contra IIR y modelo bit-exacto en
       punto fijo con vectores de prueba ([`dsp/README.md`](dsp/README.md)).
-- [ ] **Filtro en hardware:** implementar el núcleo biquad en `dsp_filter.sv` (un solo archivo:
-      MAC secuencial, estado separado por canal, redondeo y saturación como el modelo). Subir
-      `VERSION` a `0x02`.
-- [ ] Testbench: comparar la salida contra los vectores del modelo en Python (impulso, escalón,
-      senos, saturación, chirp, ruido). Documentar casos y resultados en `tests/hw/README.md`
-      **antes** de integrar (lo exige el enunciado).
+- [x] **Filtro en hardware:** núcleo biquad en `dsp_filter.sv` (un solo archivo: MAC secuencial,
+      estado separado por canal, redondeo y saturación como el modelo), `VERSION` `0x02`.
+      Sintetizado a 50 MHz con 7,3 ns de margen ([`dsp/sintesis-modulo.md`](dsp/sintesis-modulo.md)).
+- [x] Testbench: la salida coincide con los vectores del modelo en Python (impulso, escalón,
+      senos, saturación, chirp, ruido) y con el modelo directamente (23 pruebas de cocotb). Casos y
+      resultados en [`../tests/hw/README.md`](../tests/hw/README.md), antes de integrar.
 - [ ] `filtros.c` y `dsp.c`: al cambiar SW[1:0], cargar los coeficientes del filtro elegido en
       `dsp_filter` y procesar los dos canales (bit CANAL de CTRL).
 - [ ] Medir que el cambio de filtro es < 100 ms y que el bypass no distorsiona.
@@ -147,6 +147,8 @@ Con la carga por JTAG, un reset borra el programa, así que este requisito neces
 
 - [ ] Recursos del sistema completo y del `dsp_filter` por separado (ALMs, registros, memoria,
       bloques DSP): `Reproductor/output/reproductor.fit.rpt`, *Resource Utilization by Entity*.
+      `dsp_filter` ya está reportado en [`dsp/sintesis-modulo.md`](dsp/sintesis-modulo.md)
+      (`scripts/hw/reporte-dsp.sh`); el sistema completo se reporta con la versión final.
 - [ ] Potencia del sistema con *PowerPlay Power Analyzer* (`quartus_pow`).
 - [ ] Análisis: costo en recursos de tener el filtro en hardware frente a software.
 
@@ -193,12 +195,12 @@ Una sola persona a la vez debe modificar `reproductor.qsys` (ver la guía de col
 | Reproducción continua | C | Pendiente |
 | Tiempo MM:SS en 7 segmentos, manejado por hardware | — | **Hecho** (`hex_ctrl`) |
 | Metadatos, número de canción y filtro en pantalla externa | F | Pendiente |
-| ≥3 filtros por switches, uno en HDL propio verificado aisladamente | D | Los tres en hardware: diseño y modelo listos; falta el HDL |
+| ≥3 filtros por switches, uno en HDL propio verificado aisladamente | D | Los tres en hardware: HDL verificado aisladamente y sintetizado; falta cargarlos desde `filtros.c` |
 | Cambio de filtro < 100 ms; bypass sin distorsión | D | Pendiente de medir |
 | Volumen con potenciómetro por el ADC | E | Básico funcionando |
 | Audio por la FPGA (IP de audio), no por el HPS | — | **Hecho** |
 | Respuesta a botones < 200 ms; cambio de canción < 2 s | C | Pendiente de medir |
 | Operativo en < 10 s tras el reset | G | Pendiente |
 | Sin componentes injustificados | H | Pendiente (`jtag_uart_0`) |
-| Reporte de recursos y potencia | I | Pendiente |
+| Reporte de recursos y potencia | I | Parcial (`dsp_filter` reportado; faltan el sistema final y la potencia) |
 | Documentación, README, Git (convención de commits, ramas, issues) | J | En curso |
