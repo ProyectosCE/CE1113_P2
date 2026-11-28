@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 # Selecciona la placa destino (de1-soc o de10-standard) y separa los directorios de salida.
 # Uso: ./seleccionar_placa.sh [de1|de10]
+#
+# Solo escribe .board.mk (no versionado). reproductor.qsys no se toca: queda con el FPGA de la
+# DE1-SoC y el Makefile le pasa el de la placa elegida a qsys-generate (--part=$(DEVICE)), así
+# cambiar de placa no deja archivos versionados modificados.
 set -e
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CFG="$DIR/.board.mk"
-QSYS="$DIR/reproductor.qsys"
 
 CHOICE="${1:-}"
 if [ -z "$CHOICE" ]; then
@@ -50,10 +53,6 @@ PINS    := $PINS
 OUT     := $OUT
 SYS_DIR := $SYS_DIR
 EOF
-
-if [ -f "$QSYS" ]; then
-    sed -i "s|<parameter name=\"device\" value=\"[^\"]*\" />|<parameter name=\"device\" value=\"$DEVICE\" />|g" "$QSYS"
-fi
 
 echo ">> Placa configurada: $BOARD ($DEVICE)"
 echo ">> Pines: $PINS | Salida Quartus: $OUT/ | Salida Qsys: $SYS_DIR/"
