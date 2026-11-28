@@ -11,6 +11,9 @@
 output/
 output-*/
 output_files/
+# Salida de make hw por placa (Reproductor/Makefile, seleccionar_placa.sh)
+/Reproductor/output_de1/
+/Reproductor/output_de10/
 
 # ---- Quartus: bases de datos y archivos intermedios -------------------------
 db/
@@ -195,9 +198,12 @@ core.*
 .env
 *.local
 questa_lic.dat
+/Reproductor/.board.mk
 
 # ---- Carpetas que qsys-generate crea junto a cada .qsys ---------------------
 /Reproductor/reproductor/
+/Reproductor/reproductor_de1/
+/Reproductor/reproductor_de10/
 /Reproductor/hello/
 /Reproductor/reproductor_nodebug/
 /Reproductor/hello_nodebug/
