@@ -8,5 +8,8 @@
 #include <stdint.h>
 
 int16_t tono_siguiente(void);
+void tono_pista(uint32_t idx);
+const char *tono_nombre(void);
+int tono_terminado(void);
 
 #endif

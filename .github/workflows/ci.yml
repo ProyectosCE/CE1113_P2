@@ -90,9 +90,10 @@ jobs:
           fallas=0
           for sv in Reproductor/ip/*/*.sv; do
             top=$(basename "$sv" .sv)
+            dir=$(dirname "$sv")
             echo "::group::$top"
             if verilator --lint-only -Wall -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM \
-                 --top-module "$top" "$sv"; then
+                 --top-module "$top" "$dir"/*.sv; then
               echo "OK: $top"
             else
               echo "::error file=$sv::Lint con errores o warnings en $top"
