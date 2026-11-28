@@ -74,7 +74,7 @@ gdb-multiarch -x ../inc0-hps/cargar.gdb io-adc.elf
 |---|---|
 | Los LEDs siguen los switches pero los KEY no imprimen nada | La IRQ no llega: revisar que `keys.irq` esté en `f2h_irq0` con número 1 y que *Generate IRQ* esté activo. En gdb: `x/x 0xFF20005C` (edge capture) debe cambiar al pulsar |
 | Un KEY imprime muchas veces seguidas | El edge capture no se limpia: revisar *Enable bit-clearing for edge capture register* |
-| `ADC0` fijo en 0 o en 4095 | Pines del ADC sin asignar (los nombres de `pines.qsf` no coinciden con los puertos del top: revisar con `grep adc_ Reproductor/output/reproductor.pin`), *Board revision* en *Autodetect* en vez de rev. F+, o cableado del potenciómetro |
+| `ADC0` fijo en 0 o en 4095 | Pines del ADC sin asignar (los nombres del `.qsf` de pines de la placa no coinciden con los puertos del top: revisar con `grep adc_ Reproductor/output_de1/reproductor.pin`, u `output_de10/` en la DE10), *Board revision* en *Autodetect* en vez de rev. F+, o cableado del potenciómetro |
 | El programa se cuelga al pulsar un KEY | La IRQ llega pero el vector no: revisar que el `.elf` se haya compilado con `start.S` de esta carpeta |
 
 ## Resultados

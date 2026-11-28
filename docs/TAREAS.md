@@ -146,7 +146,7 @@ Con la carga por JTAG, un reset borra el programa, así que este requisito neces
 ### I. Reportes de recursos y potencia
 
 - [ ] Recursos del sistema completo y del `dsp_filter` por separado (ALMs, registros, memoria,
-      bloques DSP): `Reproductor/output/reproductor.fit.rpt`, *Resource Utilization by Entity*.
+      bloques DSP): `Reproductor/output_de1/reproductor.fit.rpt` (DE10: `output_de10/`), *Resource Utilization by Entity*.
       `dsp_filter` ya está reportado en [`dsp/sintesis-modulo.md`](dsp/sintesis-modulo.md)
       (`scripts/hw/reporte-dsp.sh`); el sistema completo se reporta con la versión final.
 - [ ] Potencia del sistema con *PowerPlay Power Analyzer* (`quartus_pow`).

@@ -33,7 +33,7 @@ gdb-multiarch -x ../inc0-hps/cargar.gdb hex-dsp.elf
 
 | Síntoma | Causa probable |
 |---|---|
-| Displays apagados o con segmentos sueltos | Pines de HEX sin asignar: `grep hex_hex Reproductor/output/reproductor.pin` debe mostrar los pines de `pines.qsf` |
+| Displays apagados o con segmentos sueltos | Pines de HEX sin asignar: `grep hex_hex Reproductor/output_de1/reproductor.pin` (DE10: `output_de10/`) debe mostrar los pines del `.qsf` de la placa |
 | Dígitos que no se parecen a números | Orden de los bits de segmento distinto al esperado ({g,f,e,d,c,b,a}) |
 | `ID INCORRECTO` o el programa se cuelga al leer | Dirección base distinta: `hex_ctrl` debe estar en `0x0020` y `dsp_filter` en `0x5000` |
 | El cronómetro no avanza | El FIFO de audio no se vacía (ver la prueba de audio) |
