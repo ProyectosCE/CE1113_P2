@@ -27,13 +27,14 @@ Fecha de este estado: 2026-11-26. La base completa (hardware y software) se prob
 | Audio (codec WM8731 a 44.1 kHz) | Funciona |
 | ADC (potenciómetro de volumen) | Funciona |
 | Controlador de 7 segmentos (hardware propio) | Funciona |
-| Filtro DSP (hardware propio) | RTL de la cascada de 3 biquads (versión `0x02`), verificado en simulación contra el modelo bit-exacto |
+| Filtro DSP (hardware propio) | RTL de la cascada de 3 biquads (versión `0x02`), verificado en simulación contra el modelo bit-exacto y sintetizado a 50 MHz con 7,3 ns de margen |
 | Pantalla externa para metadatos (VGA/LCD) | Pendiente, fuera de la base |
 | Esqueleto de software del reproductor (`Reproductor/sw/`) | Hecho: compila y corre; módulos del enunciado con `TODO` |
 | Funcionalidad del enunciado | Pendiente (ver sección 6) |
 
-Uso actual del FPGA (fitter, 2026-11-26): **1 889 ALMs (6 %)**, 2 817 registros, 5 120 bits de
-memoria en 4 bloques RAM, 0 bloques DSP, 1 PLL, 157 pines.
+Uso actual del FPGA (fitter, 2026-11-28): **2 332 ALMs (7 %)**, 3 626 registros, 5 120 bits de
+memoria en 4 bloques RAM, 1 bloque DSP, 1 PLL, 157 pines. `dsp_filter` ocupa 586 ALMs y el único
+bloque DSP; detalle en [`dsp/sintesis-modulo.md`](dsp/sintesis-modulo.md).
 
 ---
 

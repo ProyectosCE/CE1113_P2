@@ -61,7 +61,7 @@ señales internas van en minúsculas y son las mismas que tendrá
 | Decisión | Elección | Por qué |
 |---|---|---|
 | Arquitectura de la MAC | secuencial, un solo multiplicador | una muestra usa 20 de los 1133 ciclos que hay en un periodo de muestreo a 44,1 kHz (50 MHz / 44 100); 15 multiplicadores en paralelo gastarían 15 bloques DSP sin necesidad |
-| Multiplicar y acumular | en el mismo ciclo, sin pipeline | un bloque DSP en modo 27×27 debería cumplir 20 ns; si la Fase 6 muestra que no, se agrega un registro (un ciclo más por producto) |
+| Multiplicar y acumular | en el mismo ciclo, sin pipeline | la síntesis lo confirma: el camino más lento (multiplexor, multiplicador y sumador) tarda 12,4 ns de los 20 ns, con 7,27 ns de margen ([sintesis-modulo.md](sintesis-modulo.md)) |
 | Control | FSM de 4 estados (`REPOSO`, `MAC`, `CIERRE_ETAPA`, `SALIDA`) | sección 9 |
 | Estado del filtro | registros (flip-flops), separado por etapa y por canal | unos 670 bits; una RAM interna agregaría latencia sin ganancia; separado por etapa refleja el modelo uno a uno |
 | Canal | bit `CTRL.CANAL`, capturado al escribir `DATA_IN` | se mantiene el registro del esqueleto; el tiempo sobra para una escritura extra por muestra |
@@ -403,20 +403,22 @@ su estado y de los contadores.
 | Escritura del estado | solo en `CIERRE_ETAPA`, en `[canal_act][etapa]` |
 | Borrado del estado | `CTRL.LIMPIAR = 1` o escritura de `COEF_DATA` con índice válido: los dos canales y `saturo` a cero |
 
-### 8.4 Recursos esperados
+### 8.4 Recursos
 
-Es una estimación para comparar con lo que reporte Quartus en la Fase 6.
+La estimación se hizo antes del RTL; la columna Quartus es el resultado de la
+síntesis del sistema completo ([sintesis-modulo.md](sintesis-modulo.md)).
 
-| Recurso | Estimación | Detalle |
-|---|---|---|
-| Bloques DSP | 1 | multiplicador 24 × 18 en modo 27 × 27 |
-| Flip-flops del estado | 666 | 2 canales × 3 etapas × (4 × 24 + 15) |
-| Flip-flops de coeficientes | 270 | 15 × 18 |
-| Otros flip-flops | ~150 | `acc`, `x`, registros del ARM, contadores y FSM |
-| ALMs | unos cientos | sobre todo el multiplexor de operando (elige entre 25 valores de 24 bits) |
+| Recurso | Estimación | Quartus | Detalle |
+|---|---|---|---|
+| Bloques DSP | 1 | 1 | multiplicador 24 × 18 en modo 27 × 27 |
+| Flip-flops del estado | 666 | — | 2 canales × 3 etapas × (4 × 24 + 15) |
+| Flip-flops de coeficientes | 270 | — | 15 × 18 |
+| Otros flip-flops | ~150 | — | `acc`, `x`, registros del ARM, contadores y FSM |
+| Flip-flops en total | ~1 086 | 1 103 | Quartus no los separa por función |
+| ALMs | unos cientos | 586,2 | sobre todo el multiplexor de operando (elige entre 25 valores de 24 bits) |
 
-La Cyclone V de la DE1-SoC (5CSEMA5) tiene 32 070 ALMs y 87 bloques DSP, así
-que el módulo debería ocupar menos del 5 % de la FPGA.
+La Cyclone V de la DE1-SoC (5CSEMA5) tiene 32 070 ALMs y 87 bloques DSP: el
+módulo ocupa el 1,8 % de los ALMs y 1 bloque DSP.
 
 ---
 
