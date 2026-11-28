@@ -41,9 +41,9 @@ sw/
 | `leds`, `switches` | PIO | Listo |
 | `keys` | Botones por interrupción (GIC ID 73); entrega eventos al lazo principal | Listo |
 | `adc` | LTC2308, conversión continua | Listo |
-| `audio` | Audio Core por interrupción (GIC ID 72) con cola de 2048 tramas; si la cola se vacía manda silencio | Listo |
+| `audio` | Audio Core por interrupción (GIC ID 72) con cola de 4096 muestras estéreo (unos 93 ms, `AUDIO_COLA`); si la cola se vacía manda silencio | Listo |
 | `hex` | `hex_ctrl_0` | Listo |
-| `dsp` | `dsp_filter_0`: habilitar, coeficientes, procesar una muestra | Listo (el hardware es aún paso directo) |
+| `dsp` | `dsp_filter_0`: habilitar, cargar los 15 coeficientes Q3.15, procesar una muestra de un canal, leer SATURO | Listo |
 | `vga` | `vga_texto_0`: celdas de 80x30 con copia en memoria (solo escribe lo que cambia), texto UTF-8/Latin-1 | Listo |
 | `sdmmc` | Controlador SD/MMC del HPS: inicialización (CMD0/8, ACMD41, CMD2/3/7, ACMD6) y lectura de sectores por sondeo; bus de 4 bits con respaldo a 1 bit | Listo (solo lectura) |
 
@@ -71,7 +71,7 @@ Sirve como prueba de humo de toda la base:
 | KEY0 | Play / pausa de la canción actual (o tono de prueba); el tiempo corre en HEX3–0 |
 | KEY1 | Stop: vuelve al inicio de la canción, silencio y tiempo a 00:00 |
 | KEY2 / KEY3 | Canción anterior / siguiente (de la SD o tonos de prueba), número en HEX5–4; la consola muestra título, artista, álbum y duración |
-| SW[1:0] | Filtro: 0 bypass, 1 pasa-altos, 2 pasa-banda, 3 ecualizador (todos en `dsp_filter`); se ve en LEDR[1:0]. Por ahora el hardware es paso directo y las posiciones 2 y 3 todavía no lo usan |
+| SW[1:0] | Filtro: 0 bypass, 1 pasa-altos, 2 pasa-banda, 3 ecualizador (todos en `dsp_filter`); se ve en LEDR[1:0]. Por ahora solo la posición 1 habilita `dsp_filter`, con los coeficientes de reset (identidad, paso directo); la carga de cada filtro queda para `filtros.c` |
 | Potenciómetro | Volumen |
 | LEDR8 / LEDR9 | Reproduciendo / pausado |
 

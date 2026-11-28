@@ -31,11 +31,12 @@ make sw && make load   # 4. terminal 3
 | Depurar paso a paso | `make debug` (en vez de `make load`): gdb detenido en `main` |
 | Simular el hardware propio | `tests/hw/sim.sh todos` (desde la raíz del repo) |
 | Ver recursos usados | `make report` |
-| Verificar los pines | `grep <puerto> output/reproductor.pin` |
+| Verificar los pines | `grep <puerto> output_de1/reproductor.pin` (DE10: `output_de10/`) |
 
 Problemas frecuentes: tabla *Si algo falla* de la guía de inicio. Uno más al tocar hardware: si un
 periférico nuevo no responde o lee siempre 0 / 4095, casi seguro el nombre del puerto en
-`pines.qsf` no coincide con el del top (revisar `output/reproductor.pin`).
+`pines_de1_soc.qsf` / `pines_de10_standard.qsf` no coincide con el del top (revisar
+`output_de1/reproductor.pin` u `output_de10/reproductor.pin`).
 
 ---
 
@@ -44,7 +45,7 @@ periférico nuevo no responde o lee siempre 0 / 4095, casi seguro el nombre del 
 ```
 Reproductor/
 ├── reproductor.qsys       sistema de Platform Designer
-├── pines.qsf              pines de la FPGA
+├── pines_de1_soc.qsf      pines de la FPGA (DE1-SoC; pines_de10_standard.qsf para la DE10)
 ├── ip/                    hardware propio (SystemVerilog + _hw.tcl): hex_ctrl, dsp_filter
 ├── sw/                    software del ARM (ver sw/README.md)
 │   ├── include/hw.h       TODAS las direcciones e IRQ
@@ -52,8 +53,9 @@ Reproductor/
 │   └── reproductor/       lógica del reproductor
 └── Makefile
 tests/                     pruebas: simulación (hw/) y pruebas en placa
+dsp/                       modelo del filtro DSP en Python (ver docs/dsp/README.md)
 scripts/                   scripts de Quartus, Nios V y HPS
-docs/                      estado, tareas, convenciones
+docs/                      estado, tareas, convenciones y documentación del DSP (dsp/)
 ```
 
 ---
@@ -68,8 +70,8 @@ docs/                      estado, tareas, convenciones
 2. **El mapa de direcciones es fijo.** Si se agrega un periférico, usar una base libre y bloquearla
    (*Lock Base Address*). Si se cambia una base, actualizar en el mismo PR `sw/include/hw.h`,
    `docs/README.md` y `Reproductor/README.md`.
-3. **Cada puerto nuevo del top va en `pines.qsf` con el nombre exacto del top**, y se verifica en
-   `output/reproductor.pin` después de compilar. Quartus no da error si el nombre no coincide.
+3. **Cada puerto nuevo del top va en los `.qsf` de pines de las dos placas con el nombre exacto del
+   top**, y se verifica en `output_de1/reproductor.pin` (u `output_de10/`) después de compilar. Quartus no da error si el nombre no coincide.
 4. **Hardware propio: simular antes de integrar.** Todo cambio en `ip/` va con su testbench en
    `tests/hw/` pasando (`RESULTADO ...: OK`). Si cambia un registro, actualizar el encabezado del
    `.sv`, el testbench, el driver en `sw/drivers/` y la tabla de registros en `docs/README.md`.
@@ -109,8 +111,15 @@ Cada push y cada PR hacia `develop`/`main` corre `.github/workflows/ci.yml`:
 | Job | Qué valida | Cómo probarlo antes de subir |
 |---|---|---|
 | Formato de commits | Mensajes de commit y título del PR con `[TAG] Descripción` (tags `[ADD]`, `[UPDATE]`, `[FIX]`, `[DEL]`, `[DOCS]`, `[TEST]`, `[REFACTOR]`, máximo dos) | Revisar los mensajes con [`commit-convention.md`](docs/development/commit-convention.md) |
-| Lint SystemVerilog | `verilator --lint-only -Wall` sobre `Reproductor/ip/*/*.sv` | `verilator --lint-only -Wall -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM Reproductor/ip/hex_ctrl/hex_ctrl.sv` (`sudo apt install verilator`) |
+| Lint SystemVerilog | `verilator --lint-only -Wall` sobre `Reproductor/ip/*/*.sv` | `scripts/hw/docker.sh lint` (Docker, ver [`tests/hw/README.md`](tests/hw/README.md)) o `verilator --lint-only -Wall -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM Reproductor/ip/hex_ctrl/hex_ctrl.sv` (`sudo apt install verilator`) |
 | Compilar firmware | `make -C Reproductor sw` sin warnings; guarda el ELF y el `.map` como artefacto | `make sw` |
+
+Aparte, `.github/workflows/dsp-modelo.yml` prueba el modelo DSP en Python. Solo corre cuando
+cambia algo en `dsp/`, `scripts/dsp/` o el propio workflow:
+
+| Job | Qué valida | Cómo probarlo antes de subir |
+|---|---|---|
+| Pruebas del modelo DSP | `pytest` en `dsp/` con Python 3.11 y 3.14: diseño de los filtros, modelo en punto fijo bit-exacto y vectores de prueba del testbench | `source scripts/dsp/setup-env.sh` y `cd dsp && pytest` |
 
 Un PR no se integra con el CI en rojo. El título del PR sigue el mismo formato `[TAG] Descripción`.
 

@@ -17,10 +17,11 @@ puente lightweight HPS-to-FPGA (`0xFF20_0000`).
 | Archivo | Función |
 |---|---|
 | `reproductor.qsys` | Sistema de Platform Designer (top-level `reproductor`) |
-| `pines.qsf` | Asignación de pines de la FPGA (los del HPS son dedicados) |
+| `pines_de1_soc.qsf`, `pines_de10_standard.qsf` | Asignación de pines de la FPGA en cada placa (los del HPS son dedicados) |
+| `seleccionar_placa.sh` | Elige la placa (DE1-SoC o DE10-Standard) para `make`; escribe `.board.mk` (no versionado) |
 | `timing.sdc` | Reloj de 50 MHz (`clk_clk`) |
 | `Makefile` | Hardware (`qsys-generate`, Quartus, programación) y software del ARM (`make sw`, `make load`) |
-| `ip/` | Componentes propios: `hex_ctrl`, `dsp_filter` |
+| `ip/` | Componentes propios: `hex_ctrl`, `dsp_filter`, `vga_texto` |
 | `sw/` | Software del ARM (bare metal) |
 
 ## Requisitos
@@ -43,26 +44,44 @@ source ../scripts/general/env.sh
 
 ## Compilar el hardware
 
+El proyecto se compila para la DE1-SoC (por defecto) o para la DE10-Standard. Cada placa tiene su
+FPGA, sus pines y sus carpetas de salida, así que las dos compilaciones pueden convivir:
+
+| Placa | FPGA | Pines | Salida de Quartus | Sistema generado |
+|---|---|---|---|---|
+| DE1-SoC | 5CSEMA5F31C6 | `pines_de1_soc.qsf` | `output_de1/` | `reproductor_de1/` |
+| DE10-Standard | 5CSXFC6D6F31C6 | `pines_de10_standard.qsf` | `output_de10/` | `reproductor_de10/` |
+
+```bash
+./seleccionar_placa.sh de10   # (opcional) fija la placa para los siguientes make; de1 para volver
+make info                     # placa, FPGA, pines y carpeta de salida activos
+make hw BOARD=de10            # o elegir la placa solo para un comando
+```
+
+`reproductor.qsys` queda con el FPGA de la DE1-SoC; `make` le pasa el de la placa activa a
+`qsys-generate` (`--part`). En el resto de esta sección, `output_de1/` es la carpeta de la DE1-SoC
+(en la DE10-Standard, `output_de10/`).
+
 ```bash
 cd Reproductor
 make qsys      # (opcional) editar el sistema en Platform Designer
-make hw        # qsys-generate -> proyecto -> pines DDR3 -> síntesis/fitter -> output/reproductor.sof
+make hw        # qsys-generate -> proyecto -> pines DDR3 -> síntesis/fitter -> output_de1/reproductor.sof
 make prog      # programa la FPGA por JTAG
 make report    # resumen de recursos (ALMs, registros, memoria, DSP)
 ```
 
 Qué hace `make hw`:
 
-1. `build.sh -C` genera el sistema (`qsys-generate`) y crea `output/reproductor.qpf` con el `.qip`,
+1. `build.sh -C` genera el sistema (`qsys-generate`) y crea `output_de1/reproductor.qpf` con el `.qip`,
    los pines y el `.sdc`.
 2. `quartus_map` (Analysis & Synthesis).
 3. `quartus_sta -t .../hps_sdram_p0_pin_assignments.tcl` agrega al proyecto las asignaciones de los
    pines de la DDR3 del HPS. Sin este paso el fitter falla con errores de I/O en `memory_*`.
-4. Compilación completa -> `output/reproductor.sof`.
+4. Compilación completa -> `output_de1/reproductor.sof`.
 
-Logs: `output/map.log`, `output/pin_assign.log`, `output/build.log`.
+Logs: `output_de1/map.log`, `output_de1/pin_assign.log`, `output_de1/build.log`.
 
-Si el paso 3 falla desde la terminal, abra `output/reproductor.qpf` en Quartus, corra *Analysis &
+Si el paso 3 falla desde la terminal, abra `output_de1/reproductor.qpf` en Quartus, corra *Analysis &
 Synthesis*, luego **Tools > Tcl Scripts** -> `hps_sdram_p0_pin_assignments.tcl` -> Run, y compile.
 
 ## Software del ARM

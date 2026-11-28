@@ -139,6 +139,11 @@ questa.mpf
 *.cr.mti
 *.mti
 
+# ---- Simulacion con Verilator / cocotb (scripts/hw/docker.sh) ---------------
+obj_dir/
+sim_build/
+results.xml
+
 # ---- Audio / datos binarios pesados (no suben a GitHub) ---------------------
 # Las canciones de prueba para la SD no deben versionarse (peso y copyright).
 *.wav
@@ -207,3 +212,18 @@ questa_lic.dat
 /Reproductor/hello/
 /Reproductor/reproductor_nodebug/
 /Reproductor/hello_nodebug/
+
+# ---- Modelo DSP en Python (dsp/) ---------------------------------------------
+# Caché de pytest
+.pytest_cache/
+# Ningún archivo de audio se sube (variantes en mayúscula y otros formatos)
+*.WAV
+*.MP3
+*.aac
+*.aiff
+*.aif
+# Audios de trabajo: se conserva solo el .gitkeep
+dsp/audio/*
+!dsp/audio/.gitkeep
+# Salidas generadas por el modelo (gráficas, audios filtrados, tablas)
+dsp/output/
