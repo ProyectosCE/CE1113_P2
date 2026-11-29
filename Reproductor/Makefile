@@ -168,6 +168,10 @@ test-ocram-guard: $(ELF) $(OCRAM_REPORT) $(SW_SRCS) $(SW_HDRS) \
 	 probar_fallo $$((libre + 4)) "El programa no cabe en la OCRAM junto con las pilas" solapamiento; \
 	 echo "OK: acepto el limite exacto y rechazo margen insuficiente y solapamiento"
 
+test-fat-music:
+	@test -n "$(IMAGE)" || { echo "Uso: make test-fat-music IMAGE=/ruta/imagen.img"; exit 2; }
+	@bash $(SW)/tests/probar_fat_music.sh "$(IMAGE)"
+
 gdbserver:
 	$(S)/hps/gdb-server.sh
 
@@ -190,5 +194,5 @@ clean-all: clean-sw
 	rm -rf output_de1 output_de10 reproductor_de1 reproductor_de10 reproductor $(SYS).sopcinfo
 
 .PHONY: all info qsys gen hw prog rbf check-rbf rbf-de1 rbf-de10 artifacts \
-        artifacts-all run report sw check-ocram check-bin test-ocram-guard \
+        artifacts-all run report sw check-ocram check-bin test-ocram-guard test-fat-music \
         gdbserver load debug consola clean-sw clean clean-all

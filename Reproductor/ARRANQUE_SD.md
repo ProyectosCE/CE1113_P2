@@ -212,13 +212,14 @@ ISSI DDR3 PDF   1945a48f168c40a16f0ca29bc4bc5df88223f4a8e2d3cad6f38bc970e007da32
 |---|---:|---:|---:|---|
 | LOADER | 3 | sector 2048 (1 MiB) | 4 MiB | `0xA2` |
 | SYSTEM | 1 | sector 10240 (5 MiB) | 256 MiB | FAT32 `SYSTEM` |
-| MUSIC | 2 | reservado desde sector 534528 | futuro | futuro FAT32 `MUSIC` |
+| MUSIC | 2 | sector 534528 (261 MiB) | hasta 1 MiB antes del fin de la SD | FAT32 `MUSIC` |
 
-La imagen mínima mide 262 MiB. El script verifica geometría, tamaño del `.sfp`,
+La imagen base del Hito 8 mide 518 MiB e incluye una MUSIC inicial de 256 MiB.
+El script verifica geometría, tamaño del `.sfp`,
 las cuatro firmas SPL antes y después de escribir, la tabla MBR y el contenido
 FAT. También genera `MANIFEST.TXT` con versiones, tamaños y hashes.
 
-Ejemplo para generar la imagen completa del Hito 7:
+Ejemplo para generar la imagen completa:
 
 ```bash
 ../scripts/hps/crear_imagen_sd.sh
@@ -226,7 +227,7 @@ Ejemplo para generar la imagen completa del Hito 7:
 
 Sin argumentos, el script ejecuta `make artifacts BOARD=de1-soc`, descubre las
 rutas desde su propia ubicación y genera
-`~/CE1113_P2/build/sd-reproductor-hito7.img`. Las opciones detalladas de
+`~/CE1113_P2/build/sd-reproductor-hito8.img`. Las opciones detalladas de
 `--help` quedan para builds U-Boot o rutas no estándar.
 
 ### Grabar la imagen en una microSD
@@ -245,9 +246,19 @@ desmontar y escribir. Presionar Enter, escribir otro texto o elegir Cancelar no
 modifica ningún dispositivo.
 
 El grabador rechaza particiones, el disco que contiene `/`, dispositivos de
-solo lectura e imágenes que no caben. Solo después de confirmar desmonta las
-particiones de la microSD, escribe y relee exactamente el tamaño de la imagen
-para exigir el mismo SHA-256. Los dispositivos con transporte `mmc` se aceptan
+solo lectura e imágenes que no caben. En la primera instalación escribe y
+verifica la imagen completa; después amplía P2 hasta 1 MiB antes del final y
+la formatea FAT32 `MUSIC`.
+
+En ejecuciones posteriores, si encuentra P2 FAT32 `MUSIC` con la geometría
+esperada, entra automáticamente en modo persistente: no escribe el MBR ni
+ningún sector de MUSIC. Actualiza únicamente los rangos de P3 `LOADER` y P1
+`SYSTEM`, verifica ambos por SHA-256 y comprueba que el primer MiB de MUSIC
+siga idéntico. Los WAV y demás datos del usuario se conservan. Una P2 presente
+pero inesperada cancela la operación; solo `--recreate-music` autoriza
+explícitamente borrarla y formatearla de nuevo.
+
+Los dispositivos con transporte `mmc` se aceptan
 aunque reporten `RM=0`, como ocurre con el lector interno de la máquina de
 prueba. Para otros lectores no removibles se requieren las opciones avanzadas
 `--device /dev/... --allow-non-removable`. Esta opción nunca permite escribir
@@ -347,4 +358,29 @@ Tras regenerar y escribir la imagen corregida deben comprobarse en DE1:
   línea base del Hito 0;
 - al menos diez arranques completos en frío sin PC.
 
-Hasta completar esa prueba física, el Hito 7 permanece en validación.
+La prueba física se completó en la DE1-SoC: el firmware arrancó sin aborto ni
+reinicio y todas las funciones de la línea base siguieron operativas. El Hito
+7 quedó aceptado el 29 de noviembre de 2026.
+
+## Hito 8: partición de música separada
+
+La imagen contiene P1 `SYSTEM`, P2 `MUSIC` y P3 `LOADER`. `MUSIC` es estado
+persistente del usuario: regenerar o volver a grabar firmware no borra sus
+archivos. El firmware no
+depende del número ni de la posición física: enumera las cuatro entradas MBR,
+valida cada FAT32 y selecciona por la etiqueta BPB `MUSIC`.
+
+El fallback es deliberadamente estricto: un volumen FAT32 sin MBR o una MBR
+con exactamente una FAT32 conserva compatibilidad con tarjetas heredadas. Si
+hay varias FAT32 y ninguna se llama `MUSIC`, devuelve `FAT_E_NO_MUSIC` y no
+monta `SYSTEM` accidentalmente.
+
+La selección puede probarse sin placa:
+
+```bash
+make test-fat-music IMAGE=~/CE1113_P2/build/sd-reproductor-hito8.img
+```
+
+Esto cubre MUSIC frente a SYSTEM, orden lógico/físico diferente, etiqueta
+incorrecta y volumen heredado sin MBR. Para aceptar el hito todavía se debe
+copiar al menos un WAV a `MUSIC` y confirmar su reproducción en la placa.

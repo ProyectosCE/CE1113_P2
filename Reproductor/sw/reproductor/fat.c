@@ -76,6 +76,16 @@ static int es_sector_arranque_fat32(const uint8_t *s)
            s[82] == 'F' && s[83] == 'A' && s[84] == 'T' && s[85] == '3' && s[86] == '2';
 }
 
+static int etiqueta_es_music(const uint8_t *sector)
+{
+    static const char esperada[11] = { 'M', 'U', 'S', 'I', 'C', ' ', ' ', ' ', ' ', ' ', ' ' };
+    for (int i = 0; i < 11; ++i) {
+        if ((char)sector[71 + i] != esperada[i])
+            return 0;
+    }
+    return 1;
+}
+
 static char a_mayuscula(char c)
 {
     return (c >= 'a' && c <= 'z') ? (char)(c - 'a' + 'A') : c;
@@ -190,6 +200,7 @@ const char *fat_error(int codigo)
     case FAT_E_FORMATO:     return "sector de arranque FAT32 invalido";
     case FAT_E_INDICE:      return "no existe esa cancion";
     case FAT_E_NO_MONTADA:  return "la tarjeta no esta montada";
+    case FAT_E_NO_MUSIC:    return "hay varias particiones FAT32, pero ninguna tiene etiqueta MUSIC";
     }
     return "error desconocido";
 }
@@ -203,19 +214,42 @@ int fat_montar(void)
     if (leer_sector(0, cache_datos, &cache_datos_lba) != FAT_OK)
         return FAT_E_SD;
 
-    /* Tarjeta con tabla de particiones (MBR) o formateada sin ella */
+    /*
+     * Tarjeta con tabla MBR o volumen sin particiones. En MBR no dependemos del
+     * numero ni del orden fisico: MUSIC gana por etiqueta. Por compatibilidad,
+     * una tarjeta antigua se acepta si contiene exactamente una FAT32. Si hay
+     * varias FAT32 sin MUSIC, no elegimos SYSTEM por accidente.
+     */
     vol.inicio_particion = 0;
     if (!es_sector_arranque_fat32(cache_datos)) {
         if (cache_datos[510] != 0x55 || cache_datos[511] != 0xAA)
             return FAT_E_NO_FAT32;
+        uint32_t unica_fat = 0;
+        uint32_t music = 0;
+        int fat_validas = 0;
         for (int i = 0; i < 4; ++i) {
             const uint8_t *p = cache_datos + 446 + 16 * i;
             if (p[4] == 0x0B || p[4] == 0x0C) {
-                vol.inicio_particion = le32(p + 8);
-                break;
+                uint32_t inicio = le32(p + 8);
+                if (inicio == 0)
+                    continue;
+                if (leer_sector(inicio, cache_fat, &cache_fat_lba) != FAT_OK)
+                    return FAT_E_SD;
+                if (!es_sector_arranque_fat32(cache_fat))
+                    continue;
+                unica_fat = inicio;
+                ++fat_validas;
+                if (etiqueta_es_music(cache_fat))
+                    music = inicio;
             }
         }
-        if (vol.inicio_particion == 0)
+        if (music != 0)
+            vol.inicio_particion = music;
+        else if (fat_validas == 1)
+            vol.inicio_particion = unica_fat;
+        else if (fat_validas > 1)
+            return FAT_E_NO_MUSIC;
+        else
             return FAT_E_NO_FAT32;
         if (leer_sector(vol.inicio_particion, cache_datos, &cache_datos_lba) != FAT_OK)
             return FAT_E_SD;

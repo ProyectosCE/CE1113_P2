@@ -56,7 +56,7 @@ sw/
 | `volumen` | Factor de ganancia a partir del ADC | Básico (lineal); pendiente curva logarítmica |
 | `ui` | HEX (MM:SS, canción), LEDs (filtro y estado), consola; llama a `pantalla` | Listo |
 | `pantalla` | VGA: título, artista, álbum, archivo y formato; canción N de M; estado; tiempo con barra; volumen; filtro activo; lista de canciones | Listo |
-| `fat` | FAT32 de la SD (con MBR o sin particiones): lista los `.wav` del directorio raíz con nombre largo, abre, lee y busca | Listo (solo raíz, nombres ASCII) |
+| `fat` | FAT32 de la SD: prefiere la partición etiquetada `MUSIC`, conserva tarjetas heredadas con una única FAT y lista los `.wav` de la raíz | Listo (solo raíz, nombres ASCII) |
 | `wav` | Cabecera WAV (PCM 16 bits, mono/estéreo) y metadatos `LIST/INFO` (título, artista, álbum) antes o después de `data` | Listo |
 | `remuestreo` | Cualquier frecuencia de 4 a 48 kHz → 44.1 kHz, interpolación lineal | Listo |
 | `tono` | Tono de 441 Hz de prueba | Respaldo: suena solo si no hay SD o no tiene `.wav` |
