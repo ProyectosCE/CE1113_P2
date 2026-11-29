@@ -243,3 +243,14 @@ def test_peor_caso_ecualizador_mas_eq5_con_entradas_extremas(signal_name):
     y, inside, _ = stage_saturations(stages, EXTREME_INPUTS[signal_name])
     assert y.dtype == np.int16
     assert inside == 0
+
+
+def test_cargar_coeficientes_borra_las_saturaciones():
+    # Como escribir COEF_DATA en el hardware, que borra STATUS.SATURO: después de cargar
+    # coeficientes nuevos no quedan saturaciones contadas, tampoco las de la salida final
+    cascade = FixedBiquadCascade([GAIN_2])
+    for s in (30000, -30000):
+        cascade.process_sample(s)
+    assert cascade.output_saturations == 2 and cascade.saturations == 2
+    cascade.load_coefficients([IDENTITY])
+    assert cascade.output_saturations == 0 and cascade.saturations == 0

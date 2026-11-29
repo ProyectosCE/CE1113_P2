@@ -162,9 +162,14 @@ class FixedBiquadCascade:
         self.load_coefficients(stages)
 
     def load_coefficients(self, stages: list[FixedBiquad]) -> None:
-        """Carga coeficientes nuevos y reinicia el estado (cambio de filtro)."""
+        """Carga coeficientes nuevos y reinicia el estado (cambio de filtro).
+
+        También vuelven a 0 las cuentas de saturación, de las etapas y de la salida: en el
+        hardware escribir COEF_DATA borra STATUS.SATURO.
+        """
         self.stages = [FixedBiquadStage(c, self.state_bits, self.error_feedback)
                        for c in stages]
+        self.output_saturations = 0
 
     def reset(self) -> None:
         for stage in self.stages:
