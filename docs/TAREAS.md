@@ -1,8 +1,9 @@
 # Lo que falta: tareas para el grupo
 
 La base está lista y probada en la placa: todo el hardware integrado en Platform Designer, el
-esqueleto de software corriendo en el ARM y una prueba por cada bloque (ver [`README.md`](README.md)).
-Este documento divide el trabajo restante en paquetes independientes para repartirlos.
+software corriendo en el ARM y una prueba por cada bloque (ver [`README.md`](README.md)).
+Este documento divide el trabajo en paquetes independientes para repartirlos; las casillas marcadas
+están hechas (estado al 2026-11-29).
 
 **Entrega: 2 de diciembre de 2026.** Prioridad: primero lo que bloquea la demostración
 (reproducir canciones de la SD con filtros), después pantalla, arranque desde SD, reportes y
@@ -40,13 +41,13 @@ issue de GitHub por paquete (o por viñeta grande) y una rama `feature/...` por 
 
 **Archivos:** `Reproductor/sw/drivers/sdmmc.c/.h`, `Reproductor/sw/reproductor/fat.c/.h`
 
-- [ ] `sdmmc_iniciar()`: inicializar la tarjeta con el controlador SD/MMC del HPS (`0xFF704000`):
+- [x] `sdmmc_iniciar()`: inicializar la tarjeta con el controlador SD/MMC del HPS (`0xFF704000`):
       CMD0, CMD8, ACMD41, CMD2, CMD3, CMD7, cambio a bus de 4 bits. Referencia: *Cyclone V HPS
       Technical Reference Manual*, capítulo SD/MMC. En la fase 1 el BootROM ya dejó reloj y pines
       del controlador configurados al intentar arrancar desde la SD (hay que comprobarlo).
-- [ ] `sdmmc_leer()`: lectura de bloques de 512 bytes (CMD17/CMD18) desde el FIFO del controlador.
-- [ ] `fat_montar()`: MBR → primera partición FAT32 → sector de arranque (BPB).
-- [ ] `fat_contar_wav()`, `fat_nombre_wav()`, `fat_abrir_wav()`, `fat_leer()`: recorrer el
+- [x] `sdmmc_leer()`: lectura de bloques de 512 bytes (CMD17/CMD18) desde el FIFO del controlador.
+- [x] `fat_montar()`: MBR → primera partición FAT32 → sector de arranque (BPB).
+- [x] `fat_contar_wav()`, `fat_nombre_wav()`, `fat_abrir_wav()`, `fat_leer()`: recorrer el
       directorio raíz y la cadena de clusters.
 - **Terminado cuando:** con una SD de prueba, la consola lista los ≥10 `.wav` y se puede leer
   cualquiera de principio a fin comparando unos bytes con la PC.
@@ -58,10 +59,10 @@ issue de GitHub por paquete (o por viñeta grande) y una rama `feature/...` por 
 
 **Archivos:** `Reproductor/sw/reproductor/wav.c/.h`, `remuestreo.c/.h`, script de canciones
 
-- [ ] `wav_abrir()`: validar `RIFF`/`WAVE`, chunk `fmt ` (PCM, 16 bits, mono/estéreo, 8/16/44.1 kHz),
+- [x] `wav_abrir()`: validar `RIFF`/`WAVE`, chunk `fmt ` (PCM, 16 bits, mono/estéreo, 8/16/44.1 kHz),
       buscar `LIST`/`INFO` (`INAM` título, `IART` artista, `IPRD` álbum) y `data`; calcular la
       duración.
-- [ ] `remuestreo`: interpolación lineal 8 kHz y 16 kHz → 44.1 kHz (el codec trabaja fijo a 44.1 kHz).
+- [x] `remuestreo`: interpolación lineal 8 kHz y 16 kHz → 44.1 kHz (el codec trabaja fijo a 44.1 kHz).
       Mono → estéreo duplicando la muestra.
 - [ ] Script (por ejemplo `scripts/canciones/preparar.sh`) que convierta audios a WAV 16 bits con
       metadatos usando `ffmpeg -metadata title=... artist=... album=...`, en las tres frecuencias.
@@ -73,12 +74,12 @@ issue de GitHub por paquete (o por viñeta grande) y una rama `feature/...` por 
 
 **Archivos:** `Reproductor/sw/reproductor/player.c`, `Reproductor/sw/main.c`, `drivers/audio.c`
 
-- [ ] Reemplazar `tono_siguiente()` por las muestras del WAV (lectura con doble buffer desde la SD).
-- [ ] Audio por interrupción (`IRQ_AUDIO`, GIC ID 72) en vez de sondeo, para no cortar mientras se
+- [x] Reemplazar `tono_siguiente()` por las muestras del WAV (lectura con doble buffer desde la SD).
+- [x] Audio por interrupción (`IRQ_AUDIO`, GIC ID 72) en vez de sondeo, para no cortar mientras se
       lee la SD.
-- [ ] Al cambiar de canción: cerrar, abrir el siguiente WAV y leer metadatos (< 2 s).
-- [ ] Reproducción continua: al terminar una canción pasar a la siguiente.
-- [ ] Estéreo real: canal izquierdo y derecho por separado por filtros y volumen.
+- [x] Al cambiar de canción: cerrar, abrir el siguiente WAV y leer metadatos (< 2 s).
+- [x] Reproducción continua: al terminar una canción pasar a la siguiente.
+- [x] Estéreo real: canal izquierdo y derecho por separado por filtros y volumen.
 - **Terminado cuando:** play/pausa/stop/anterior/siguiente funcionan con canciones reales, sin
   cortes audibles, y el tiempo en los displays coincide con el de la canción.
 
@@ -100,9 +101,12 @@ SW[1:0]: 0 = bypass, 1 = pasa-altos, 2 = pasa-banda, 3 = ecualizador de 3 bandas
 - [x] Testbench: la salida coincide con los vectores del modelo en Python (impulso, escalón,
       senos, saturación, chirp, ruido) y con el modelo directamente (23 pruebas de cocotb). Casos y
       resultados en [`../tests/hw/README.md`](../tests/hw/README.md), antes de integrar.
-- [ ] `filtros.c` y `dsp.c`: al cambiar SW[1:0], cargar los coeficientes del filtro elegido en
-      `dsp_filter` y procesar los dos canales (bit CANAL de CTRL).
-- [ ] Medir que el cambio de filtro es < 100 ms y que el bypass no distorsiona.
+- [x] `filtros.c` y `dsp.c`: al cambiar SW[1:0], cargar los coeficientes del filtro elegido en
+      `dsp_filter` y procesar los dos canales (bit CANAL de CTRL). Tabla generada desde el modelo
+      (`coeficientes_dsp.h`), prueba en la PC (`tests/filtros-pc/`) y prueba bit a bit en la placa
+      (`tests/hex-dsp/`).
+- [x] Medir que el cambio de filtro es < 100 ms y que el bypass no distorsiona: 95,8 ms medidos y,
+      en bypass, salida igual a la entrada ([`dsp/integracion-soc.md`](dsp/integracion-soc.md)).
 - [ ] Extensión (crédito extra, confirmar con el profesor): ecualizador de 5 bandas con el mismo
       núcleo biquad.
 - **Terminado cuando:** con SW[1:0] se escuchan claramente los 4 modos y hay evidencia (gráficas
@@ -117,10 +121,11 @@ SW[1:0]: 0 = bypass, 1 = pasa-altos, 2 = pasa-banda, 3 = ecualizador de 3 bandas
 
 ### F. Pantalla externa con metadatos — requisito, pospuesto en la base
 
-- [ ] Elegir la pantalla (VGA es la opción natural en la DE1-SoC; la placa no trae LCD).
-- [ ] Platform Designer: *Video Clocks for DE-series Boards* (25 MHz), *Character Buffer* y *VGA
-      Controller* del University Program; pines VGA; dirección libre en el puente LW.
-- [ ] Driver `drivers/vga.c` y `ui.c`: título, artista, álbum, duración, canción N/M, estado y filtro.
+- [x] Elegir la pantalla (VGA es la opción natural en la DE1-SoC; la placa no trae LCD).
+- [x] Platform Designer: controlador VGA de texto propio, `vga_texto_0` en `0x8000` (en lugar de los
+      IP del University Program), con sus pines VGA.
+- [x] Driver `drivers/vga.c` y `pantalla.c`: título, artista, álbum, duración, canción N/M, estado y
+      filtro.
 - **Terminado cuando:** la pantalla muestra la información de la canción actual y se actualiza al
   cambiar de canción, estado o filtro.
 
@@ -138,9 +143,10 @@ Con la carga por JTAG, un reset borra el programa, así que este requisito neces
 
 ### H. Limpieza del sistema
 
-- [ ] `av_config`: cambiar *DE Board* de DE10-Standard a DE1-SoC.
+- [x] `av_config`: se deja *DE Board* en DE10-Standard (el mismo codec WM8731); probado en las dos
+      placas.
 - [ ] `jtag_uart_0`: justificarlo en la documentación (depuración) o quitarlo antes de la entrega.
-- [ ] Borrar `Reproductor/ip/presets/NewPreset_1.qprs` (DDR3 genérica, no corresponde a la placa).
+- [x] Borrar `Reproductor/ip/presets/NewPreset_1.qprs` (DDR3 genérica, no corresponde a la placa).
 - [ ] Renombrar `tests/inc0-hps/` e `tests/inc2-audio/` a nombres descriptivos y actualizar referencias.
 
 ### I. Reportes de recursos y potencia
@@ -187,19 +193,19 @@ Una sola persona a la vez debe modificar `reproductor.qsys` (ver la guía de col
 
 | Requisito | Paquete | Estado |
 |---|---|---|
-| ≥10 canciones WAV en la SD, por el HPS | A, B | Pendiente |
-| WAV 16 bits, 8/16/44.1 kHz | B | Pendiente |
-| Metadatos: título, artista, álbum, duración | B, F | Pendiente |
-| Botones con interrupción: play, pausa, stop, anterior, siguiente | C | Base lista (botones e IRQ funcionan; falta con canciones reales) |
-| Estado de reproducción visible | F | Parcial (LEDs y consola) |
-| Reproducción continua | C | Pendiente |
+| ≥10 canciones WAV en la SD, por el HPS | A, B | Lectura lista; la SD de prueba tiene 7 canciones |
+| WAV 16 bits, 8/16/44.1 kHz | B | Listo (remuestreo probado en la PC); en la placa se probaron WAV de 44.1 kHz |
+| Metadatos: título, artista, álbum, duración | B, F | **Hecho** (consola y VGA) |
+| Botones con interrupción: play, pausa, stop, anterior, siguiente | C | **Hecho** |
+| Estado de reproducción visible | F | **Hecho** (LEDs, consola y VGA) |
+| Reproducción continua | C | **Hecho** |
 | Tiempo MM:SS en 7 segmentos, manejado por hardware | — | **Hecho** (`hex_ctrl`) |
-| Metadatos, número de canción y filtro en pantalla externa | F | Pendiente |
-| ≥3 filtros por switches, uno en HDL propio verificado aisladamente | D | Los tres en hardware: HDL verificado aisladamente y sintetizado; falta cargarlos desde `filtros.c` |
-| Cambio de filtro < 100 ms; bypass sin distorsión | D | Pendiente de medir |
-| Volumen con potenciómetro por el ADC | E | Básico funcionando |
+| Metadatos, número de canción y filtro en pantalla externa | F | **Hecho** (`vga_texto`) |
+| ≥3 filtros por switches, uno en HDL propio verificado aisladamente | D | **Hecho**: los tres en `dsp_filter`, verificados en simulación y en la placa |
+| Cambio de filtro < 100 ms; bypass sin distorsión | D | **Hecho**: 95,8 ms medidos; bypass igual a la entrada |
+| Volumen con potenciómetro por el ADC | E | Funciona (lineal; falta la curva logarítmica) |
 | Audio por la FPGA (IP de audio), no por el HPS | — | **Hecho** |
-| Respuesta a botones < 200 ms; cambio de canción < 2 s | C | Pendiente de medir |
+| Respuesta a botones < 200 ms; cambio de canción < 2 s | C | Funciona; pendiente de medir |
 | Operativo en < 10 s tras el reset | G | Pendiente |
 | Sin componentes injustificados | H | Pendiente (`jtag_uart_0`) |
 | Reporte de recursos y potencia | I | Parcial (`dsp_filter` reportado; faltan el sistema final y la potencia) |

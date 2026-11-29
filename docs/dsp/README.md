@@ -12,6 +12,7 @@ Diseño, modelo de referencia y verificación del filtro de audio en hardware pr
 | [`especificacion-modulo.md`](especificacion-modulo.md) | Especificación del módulo `dsp_filter`: registros, ruta de datos, FSM y diagramas de tiempo |
 | [`../../tests/hw/README.md`](../../tests/hw/README.md) | Verificación del RTL: prueba de humo en Questa y pruebas de cocotb contra el modelo, con casos, resultados y formas de onda |
 | [`sintesis-modulo.md`](sintesis-modulo.md) | Síntesis en Quartus: recursos del módulo, timing a 50 MHz, camino crítico y costo de tener los filtros en hardware |
+| [`integracion-soc.md`](integracion-soc.md) | Integración en el reproductor: selección con SW[1:0], coeficientes en el firmware, prueba bit a bit en la placa y tiempo de cambio de filtro |
 
 | Carpeta | Contenido |
 |---|---|
@@ -21,3 +22,5 @@ Diseño, modelo de referencia y verificación del filtro de audio en hardware pr
 | [`img/`](img/) | Gráficas usadas en estos documentos |
 | [`../../Reproductor/ip/dsp_filter/`](../../Reproductor/ip/dsp_filter/) | Hardware: `dsp_filter.sv` y su componente de Platform Designer |
 | [`../../tests/hw/cocotb/`](../../tests/hw/cocotb/) | Pruebas de cocotb del RTL (`scripts/hw/docker.sh pytest tests/hw/cocotb`) |
+| [`../../tests/filtros-pc/`](../../tests/filtros-pc/) | Prueba de `filtros.c` en la computadora (`tests/filtros-pc/ejecutar.sh`) |
+| [`../../tests/hex-dsp/`](../../tests/hex-dsp/) | Prueba bit a bit de `dsp_filter` en la placa |

@@ -2,7 +2,8 @@
 #   - commits:  mensajes de commit y título del PR en formato [TAG] Descripción
 #               (docs/development/commit-convention.md)
 #   - lint-sv:  lint del hardware propio (SystemVerilog) con Verilator
-#   - firmware: compilación del software del ARM (make sw) sin warnings
+#   - firmware: compilación del software del ARM (make sw) sin warnings y prueba de
+#               filtros.c en la PC (tests/filtros-pc)
 name: CI
 
 on:
@@ -120,6 +121,9 @@ jobs:
             echo "::error::El firmware compila con warnings (ver el log)"
             exit 1
           fi
+
+      - name: Prueba de filtros.c en la PC
+        run: tests/filtros-pc/ejecutar.sh
 
       - name: Guardar ELF y mapa de memoria
         uses: actions/upload-artifact@v4

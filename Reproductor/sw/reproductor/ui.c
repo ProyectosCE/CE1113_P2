@@ -22,6 +22,7 @@ static uint32_t cambios_vistos = 0xFFFFFFFFu;
 static uint32_t cancion_vista = 0xFFFFFFFFu;
 static filtro_t filtro_visto = (filtro_t)-1;
 static uint32_t volumen_visto = 0xFFFFFFFFu;
+static uint32_t cambios_medidos = 0;
 
 static void tiempo(uint32_t s)
 {
@@ -29,6 +30,31 @@ static void tiempo(uint32_t s)
     uart_putc(':');
     uart_putc((char)('0' + (s % 60u) / 10u));
     uart_putc((char)('0' + s % 10u));
+}
+
+/* Muestras del codec en milisegundos con un decimal (ms * 10 = muestras * 100 / 441) */
+static void milisegundos(uint32_t muestras)
+{
+    uint32_t decimas = (muestras * 100u + 220u) / 441u;
+    uart_putu(decimas / 10u);
+    uart_putc(',');
+    uart_putc((char)('0' + decimas % 10u));
+    uart_puts(" ms");
+}
+
+/* Una linea por cambio de filtro con la medicion de filtros.c (requisito: < 100 ms) */
+static void mostrar_cambio_filtro(void)
+{
+    const filtros_medicion_t *m = filtros_medicion();
+    uart_puts("  cambio de filtro: ");
+    uart_putu(m->en_cola);
+    uart_puts(" muestras en cola = ");
+    milisegundos(m->en_cola);
+    uart_puts(", vuelta del lazo ");
+    milisegundos(m->vuelta);
+    uart_puts(" -> ");
+    milisegundos(m->total);
+    uart_puts(m->total < 4410u ? " (< 100 ms)\r\n" : " (>= 100 ms)\r\n");   /* 100 ms = 4410 */
 }
 
 static void mostrar_cancion(void)
@@ -107,6 +133,10 @@ void ui_actualizar(void)
         uart_puts("  volumen: ");
         uart_putu(vol);
         uart_puts(" %\r\n");
+    }
+    if (filtros_medicion()->cambios != cambios_medidos) {
+        cambios_medidos = filtros_medicion()->cambios;
+        mostrar_cambio_filtro();
     }
     pantalla_actualizar();
 }

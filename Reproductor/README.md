@@ -69,12 +69,14 @@ make hw BOARD=de10            # o elegir la placa solo para un comando
 y en el VGA). `make run` y `make load` usan la misma placa que el resto de `make`.
 
 Los IP del University Program que tienen una placa elegida no cambian con `--part`, y sirven en las
-dos placas: el ADC (*DE1-SoC*, rev. F o posterior, LTC2308) se probó en las dos, y `av_config`
-(*DE10-Standard*, codec WM8731 en las dos) se probó en la DE10-Standard; falta repetir
+dos placas: el ADC (*DE1-SoC*, rev. F o posterior, LTC2308) y `av_config` (*DE10-Standard*,
+codec WM8731 en las dos) se probaron en las dos placas, incluida
 [`tests/inc2-audio/`](../tests/inc2-audio/README.md) en la DE1-SoC con esta configuración.
 
-En la DE10-Standard se probó el 2026-11-28 el reproductor completo (SD FAT32 con WAV, audio,
-volumen, VGA, KEY y SW) y [`tests/io-adc/`](../tests/io-adc/README.md). En el resto de esta sección, `output_de1/` es la carpeta de la DE1-SoC
+El 2026-11-28 se probaron en las dos placas el reproductor completo (SD FAT32 con WAV, audio,
+volumen, VGA, KEY y SW) y [`tests/io-adc/`](../tests/io-adc/README.md). Los filtros en el
+reproductor y la prueba bit a bit de [`tests/hex-dsp/`](../tests/hex-dsp/README.md) se probaron
+el 2026-11-29 en la DE10-Standard ([`docs/dsp/integracion-soc.md`](../docs/dsp/integracion-soc.md)). En el resto de esta sección, `output_de1/` es la carpeta de la DE1-SoC
 (en la DE10-Standard, `output_de10/`).
 
 ```bash

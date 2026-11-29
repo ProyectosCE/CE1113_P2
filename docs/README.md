@@ -8,12 +8,13 @@ herramientas para cargar código en el ARM por JTAG; y pruebas mínimas que conf
 responde. La funcionalidad del reproductor (filtros, lectura de la SD, metadatos, interfaz) se
 construye encima.
 
-Fecha de este estado: 2026-11-26. La base completa (hardware y software) se probó en la placa.
+Fecha de este estado: 2026-11-29. La base completa (hardware y software) y el reproductor se
+probaron en la placa.
 
 - Para empezar a trabajar: [`GUIA_INICIO.md`](GUIA_INICIO.md)
 - Lo que falta y cómo repartirlo: [`TAREAS.md`](TAREAS.md)
 - Reglas de colaboración: [`../CONTRIBUTING.md`](../CONTRIBUTING.md)
-- Diseño y modelo del filtro DSP: [`dsp/README.md`](dsp/README.md)
+- Diseño, modelo, verificación e integración del filtro DSP: [`dsp/README.md`](dsp/README.md)
 
 ---
 
@@ -27,10 +28,10 @@ Fecha de este estado: 2026-11-26. La base completa (hardware y software) se prob
 | Audio (codec WM8731 a 44.1 kHz) | Funciona |
 | ADC (potenciómetro de volumen) | Funciona |
 | Controlador de 7 segmentos (hardware propio) | Funciona |
-| Filtro DSP (hardware propio) | RTL de la cascada de 3 biquads (versión `0x02`), verificado en simulación contra el modelo bit-exacto y sintetizado a 50 MHz con 7,3 ns de margen |
-| Pantalla externa para metadatos (VGA/LCD) | Pendiente, fuera de la base |
-| Esqueleto de software del reproductor (`Reproductor/sw/`) | Hecho: compila y corre; módulos del enunciado con `TODO` |
-| Funcionalidad del enunciado | Pendiente (ver sección 6) |
+| Filtro DSP (hardware propio) | Funciona: los tres filtros (cascada de 3 biquads, versión `0x02`) en el reproductor, verificados contra el modelo bit-exacto en simulación y en la placa, sintetizados a 50 MHz con 7,3 ns de margen; cambio de filtro en 95,8 ms |
+| Pantalla externa para metadatos (VGA) | Funciona: `vga_texto` (hardware propio), texto de 80×30 |
+| Software del reproductor (`Reproductor/sw/`) | Funciona: SD, WAV con metadatos, controles, filtros, volumen, displays y VGA |
+| Funcionalidad del enunciado | Casi completa (ver sección 6) |
 
 Uso actual del FPGA (fitter, 2026-11-28): **2 332 ALMs (7 %)**, 3 626 registros, 5 120 bits de
 memoria en 4 bloques RAM, 1 bloque DSP, 1 PLL, 157 pines. `dsp_filter` ocupa 586 ALMs y el único
@@ -60,13 +61,13 @@ flowchart LR
         JU["jtag_uart_0"]
         HEX["hex_ctrl_0 (propio)"]
         DSP["dsp_filter_0 (propio)"]
-        VGA["Pantalla (pendiente)"]
+        VGA["vga_texto_0 (propio)"]
     end
     MSD[("microSD")] --- SD
     CPU --> LW
-    LW --> LEDS & SW & KEYS & ADC & AVC & AUD & JU & HEX & DSP
-    LW -.-> VGA
+    LW --> LEDS & SW & KEYS & ADC & AVC & AUD & JU & HEX & DSP & VGA
     HEX --> DISP(["HEX5..HEX0"])
+    VGA --> MON(["Monitor VGA"])
     KEYS -- "IRQ 1 (ID 73)" --> GIC
     AUD -- "IRQ 0 (ID 72)" --> GIC
     GIC --> CPU
@@ -75,8 +76,6 @@ flowchart LR
     PLL -- AUD_XCK --> CODEC
     CODEC --> OUT(["Line Out"])
 ```
-
-Las líneas punteadas son bloques pendientes.
 
 **Decisiones de diseño tomadas:**
 
@@ -109,7 +108,7 @@ Todos los periféricos de la FPGA están en el puente lightweight. La dirección
 | `audio_pll_0` | — | — | Funciona | `tests/inc2-audio/` |
 | `adc` | `0x4000` | — | Funciona | `tests/io-adc/` |
 | `dsp_filter_0` (propio) | `0x5000` | — | Cascada de 3 biquads (versión `0x02`) | `tests/hw/`, `tests/hex-dsp/` |
-| Pantalla externa (VGA/LCD) | por definir | — | Pendiente, fuera de la base | — |
+| `vga_texto_0` (propio) | `0x8000` | — | Funciona | reproductor (`pantalla.c`) |
 
 ### 3.1 `hps_0` — Hard Processor System
 
@@ -131,13 +130,15 @@ que retener en reset (`0xFFD05014` |= `0x40`).
 
 ### 3.2 `leds` — PIO de salida, 10 bits
 
-LEDR[9:0]. Uso previsto: indicar el filtro activo y el estado de reproducción (requisito "estado
-de filtros: indicación visual").
+LEDR[9:0]. LEDR[1:0] muestran el filtro activo y LEDR8/LEDR9 el estado (reproduciendo/pausado):
+requisito "estado de filtros: indicación visual".
 
 ### 3.3 `switches` — PIO de entrada, 10 bits
 
-SW[9:0], leídos por sondeo. Uso previsto: selección del filtro activo. Con un ciclo de sondeo de
-pocos milisegundos se cumple el requisito de cambio de filtro en menos de 100 ms.
+SW[9:0], leídos por sondeo en cada vuelta del lazo principal. SW[1:0] eligen el filtro. El tiempo
+de cambio lo fija la cola de audio (las muestras ya filtradas que esperan al codec): 95,8 ms
+medidos en la placa, dentro del requisito de 100 ms
+([`dsp/integracion-soc.md`](dsp/integracion-soc.md)).
 
 ### 3.4 `keys` — PIO de entrada con interrupción, 4 bits
 
@@ -163,10 +164,11 @@ funcionalidad justificada).
 
 Registros del Audio Core: control `+0x0` (bit 1 = interrupción de escritura, bit 3 = vaciar FIFOs
 de salida), `fifospace` `+0x4` (bits 31:24 y 23:16 = espacio libre izquierdo/derecho), datos
-izquierdo `+0x8` y derecho `+0xC`. La interrupción (ID 72) servirá para llenar el FIFO sin sondeo.
+izquierdo `+0x8` y derecho `+0xC`. La interrupción (ID 72) llena el FIFO desde la cola de audio del
+software (`audio.c`).
 
-Ajuste pendiente: en `av_config`, *DE Board* quedó en **DE10-Standard**. Funciona porque esa
-placa usa el mismo codec, pero conviene cambiarlo a DE1-SoC.
+En `av_config`, *DE Board* quedó en **DE10-Standard**. Funciona en las dos placas porque usan el
+mismo codec (WM8731), y se probó en las dos (`tests/inc2-audio/` y el reproductor completo).
 
 ### 3.7 `adc` — ADC Controller for DE-series Boards (LTC2308)
 
@@ -215,14 +217,20 @@ Al reset cada etapa es la identidad (`b0 = 1,0`), así que con EN = 1 y sin carg
 audio pasa sin cambios. Uso por muestra: escribir CTRL (EN y CANAL) → escribir DATA_IN → esperar
 STATUS.LISTO → leer DATA_OUT. Verificado en simulación (`tests/hw/`): 12 casos de humo en Questa y
 23 pruebas en cocotb contra el modelo bit-exacto (vectores, estéreo, cambio de filtro y tiempos
-ciclo a ciclo); en la placa se probó la versión `0x01` (`tests/hex-dsp/`). Síntesis: 586 ALMs y
-1 bloque DSP, con 7,3 ns de margen a 50 MHz ([`dsp/sintesis-modulo.md`](dsp/sintesis-modulo.md)).
+ciclo a ciclo). En la placa, `tests/hex-dsp/` pasa los vectores de 44,1 kHz por el módulo con el
+mismo driver y la misma tabla del reproductor: los tres filtros, el bypass y los dos canales dan
+exactamente la salida del modelo. Síntesis: 586 ALMs y 1 bloque DSP, con 7,3 ns de margen a
+50 MHz ([`dsp/sintesis-modulo.md`](dsp/sintesis-modulo.md)). Integración en el reproductor y
+tiempo de cambio de filtro: [`dsp/integracion-soc.md`](dsp/integracion-soc.md).
 
-### 3.10 Pantalla externa para metadatos (pendiente, fuera de la base)
+### 3.10 `vga_texto` — pantalla VGA de texto (hardware propio)
 
-Se decidió dejarla para después de la base. Opción prevista con VGA: IP del University Program
-*Video Clocks for DE-series Boards* (25 MHz), *Character Buffer* (texto de 80×60 en memoria interna)
-y *VGA Controller*. Mostrará título, artista, álbum, duración, número de canción, estado y filtro.
+Controlador VGA de texto en SystemVerilog (`Reproductor/ip/vga_texto/`): 80 × 30 caracteres de
+8×16 píxeles a 640×480 y ~60 Hz, con color de letra y de fondo por celda (paleta de 16 colores) y
+la fuente en una ROM (`vga_fuente.sv`, generada por `gen_fuente.py`). El software solo escribe
+celdas (palabra `fila * 80 + columna`: código, color de letra, color de fondo); la palabra 4095
+es CTRL (bit 0: video encendido) y al leer devuelve el ID `0x5647`. `pantalla.c` muestra título,
+artista, álbum, canción N de M, estado, tiempo, volumen, filtro activo y la lista de canciones.
 
 ---
 
@@ -234,8 +242,9 @@ y *VGA Controller*. Mostrará título, artista, álbum, duración, número de ca
 | `tests/inc0-hps/` | Arranque mínimo (`start.S`), linker script de la OCRAM (`ocram.ld`), script de carga con gdb (`cargar.gdb`) y prueba de acceso a la OCRAM |
 | `tests/inc2-audio/` | Tono de 441 Hz por Line Out; verifica que el codec va a 44.1 kHz |
 | `tests/hw/` | Testbenches autoverificables de `hex_ctrl` y `dsp_filter` en Questa (`sim.sh`) y pruebas de `dsp_filter` contra el modelo con cocotb (`scripts/hw/docker.sh`) |
-| `tests/hex-dsp/` | `hex_ctrl` y `dsp_filter` en la placa: cronómetro en los displays y paso directo del filtro |
+| `tests/hex-dsp/` | `hex_ctrl` y `dsp_filter` en la placa: cronómetro en los displays y prueba bit a bit del filtro con los vectores del modelo |
 | `tests/io-adc/` | Arranque con interrupciones (vectores, pila IRQ), configuración del GIC, botones por IRQ, switches y ADC |
+| `tests/filtros-pc/` | Lógica de `filtros.c` en la computadora, con `dsp_filter` y el audio falsos (también corre en el CI) |
 
 Todo usa acceso directo a registros, sin HAL. Flujo de trabajo:
 
@@ -250,7 +259,7 @@ scripts/general/terminal.sh                       # terminal 3: consola JTAG UAR
 
 ## 5. Software del reproductor
 
-El esqueleto está en `Reproductor/sw/` y se describe en [`Reproductor/sw/README.md`](../Reproductor/sw/README.md):
+El software está en `Reproductor/sw/` y se describe en [`Reproductor/sw/README.md`](../Reproductor/sw/README.md):
 estructura, estado de cada driver y módulo, y cómo compilar y cargar (`make sw`, `make load`).
 
 Resumen de los módulos y el requisito que cubre cada uno:
@@ -259,14 +268,14 @@ Resumen de los módulos y el requisito que cubre cada uno:
 |---|---|---|---|
 | `arranque/` | Vectores, pilas IRQ/SVC, `.bss`, mapa de memoria en OCRAM | Gestión de memoria | Listo |
 | `gic`, `keys` | Interrupciones; botones como eventos | Botones por interrupción | Listo |
-| `sdmmc` + `fat` | Lectura de la microSD (controlador del HPS) y FAT32 | SD mediante el HPS; ≥10 canciones | Pendiente |
-| `wav` | Formato (PCM 16 bits, 8/16/44.1 kHz) y metadatos `LIST/INFO` | Formatos; metadatos | Pendiente |
-| `remuestreo` | 8/16 kHz → 44.1 kHz | Formatos (codec fijo a 44.1 kHz) | Pendiente |
-| `filtros` + `dsp` | 4 posiciones con SW[1:0]: bypass, pasa-altos, pasa-banda y ecualizador, los tres en `dsp_filter` | Filtros; latencia < 100 ms | Selección y hardware conectados; falta cargar los coeficientes de cada filtro |
+| `sdmmc` + `fat` | Lectura de la microSD (controlador del HPS) y FAT32 | SD mediante el HPS; ≥10 canciones | Listo (solo lectura, directorio raíz) |
+| `wav` | Formato (PCM 16 bits, 8/16/44.1 kHz) y metadatos `LIST/INFO` | Formatos; metadatos | Listo |
+| `remuestreo` | 4 a 48 kHz → 44.1 kHz (interpolación lineal) | Formatos (codec fijo a 44.1 kHz) | Listo |
+| `filtros` + `dsp` | 4 posiciones con SW[1:0]: bypass, pasa-altos, pasa-banda y ecualizador, los tres en `dsp_filter` | Filtros; latencia < 100 ms | Listo: 95,8 ms medidos |
 | `volumen` + `adc` | Ganancia desde el potenciómetro | Control de volumen | Básico |
-| `audio` | FIFO del codec | Reproducción sin cortes | Por sondeo; pendiente por interrupción |
-| `player` | Estados, botones, canción, tiempo | Controles; reproducción continua; cambio < 2 s | Básico |
-| `ui` + `hex` | MM:SS y canción en 7 segmentos, LEDs, consola | Visualización | Listo salvo pantalla externa |
+| `audio` | Cola de 4096 muestras hacia el FIFO del codec, por interrupción | Reproducción sin cortes | Listo |
+| `player` | Estados, botones, canción, tiempo, avance automático | Controles; reproducción continua; cambio < 2 s | Listo |
+| `ui` + `hex` + `pantalla` | MM:SS y canción en 7 segmentos, LEDs, consola y VGA | Visualización | Listo |
 
 ### 5.1 Las canciones y la microSD (sin Linux)
 
@@ -292,26 +301,27 @@ directa": el programa bare metal cumple eso.
 - [x] `hex_ctrl`: HDL, componente en Platform Designer, pines HEX0–HEX5.
 - [x] `dsp_filter`: esqueleto HDL (registros y paso directo), componente en Platform Designer y
       *testbench* inicial.
-- [ ] `av_config`: cambiar *DE Board* a DE1-SoC.
+- [x] `av_config`: se deja *DE Board* en DE10-Standard (el mismo codec WM8731); probado en las dos
+      placas.
 - [x] Esqueleto `sw/` (drivers, módulos con `TODO`) y targets `make sw`, `make load`, `make debug`.
-- [ ] Prueba de humo de la base completa.
+- [x] Prueba de humo de la base completa: el reproductor completo corre en las dos placas.
 
 ### 6.2 Funcionalidad del enunciado (sobre la base)
 
 | Requisito | Módulo | Estado |
 |---|---|---|
-| ≥10 canciones WAV en la SD, leídas por el HPS | `sdmmc.c`, `fat.c` | Pendiente |
-| WAV 16 bits a 8, 16 y 44.1 kHz | `wav.c`, `remuestreo.c` | Pendiente |
-| Metadatos: título, artista, álbum, duración | `wav.c` | Pendiente (los WAV deben llevar chunk `LIST/INFO`, por ejemplo con `ffmpeg -metadata`) |
-| Play, pausa, stop, anterior, siguiente por botones con interrupción | `player.c`, `keys.c`, `gic.c` | Hardware listo; lógica pendiente |
-| Estado de reproducción visible | `ui.c` | Pendiente |
-| Reproducción continua (siguiente canción al terminar) | `player.c` | Pendiente |
-| Tiempo MM:SS en 7 segmentos (hardware) | `hex_ctrl`, `hex.c` | Hardware listo; falta llevar el tiempo de reproducción |
-| Metadatos, número de canción y filtro en pantalla | Pantalla externa, `ui.c` | Pendiente (después de la base) |
-| ≥3 filtros por switches, uno en HDL propio | `dsp_filter`, `filtros.c` | Los tres en hardware: núcleo en HDL verificado en simulación y sintetizado; falta cargar los coeficientes desde `filtros.c` |
-| Cambio de filtro < 100 ms; bypass sin distorsión | `filtros.c` | Pendiente |
-| Volumen con potenciómetro (ADC) | `adc.c`, `volumen.c` | Hardware listo; lógica pendiente |
-| Respuesta a botones < 200 ms; cambio de canción < 2 s | `player.c` | Pendiente |
+| ≥10 canciones WAV en la SD, leídas por el HPS | `sdmmc.c`, `fat.c` | Lectura lista; la SD de prueba tiene 7 canciones |
+| WAV 16 bits a 8, 16 y 44.1 kHz | `wav.c`, `remuestreo.c` | Listo (remuestreo probado en la PC); en la placa se probaron WAV de 44.1 kHz |
+| Metadatos: título, artista, álbum, duración | `wav.c` | Listo (consola y VGA) |
+| Play, pausa, stop, anterior, siguiente por botones con interrupción | `player.c`, `keys.c`, `gic.c` | Listo |
+| Estado de reproducción visible | `ui.c`, `pantalla.c` | Listo (LEDs, consola y VGA) |
+| Reproducción continua (siguiente canción al terminar) | `player.c` | Listo |
+| Tiempo MM:SS en 7 segmentos (hardware) | `hex_ctrl`, `hex.c` | Listo |
+| Metadatos, número de canción y filtro en pantalla | `vga_texto`, `pantalla.c` | Listo |
+| ≥3 filtros por switches, uno en HDL propio | `dsp_filter`, `filtros.c` | Listo: los tres en `dsp_filter`, verificados en simulación y en la placa |
+| Cambio de filtro < 100 ms; bypass sin distorsión | `filtros.c` | Listo: 95,8 ms medidos; en bypass la salida es igual a la entrada ([`dsp/integracion-soc.md`](dsp/integracion-soc.md)) |
+| Volumen con potenciómetro (ADC) | `adc.c`, `volumen.c` | Funciona (lineal) |
+| Respuesta a botones < 200 ms; cambio de canción < 2 s | `player.c` | Funciona; pendiente de medir |
 | Sistema funcionando en < 10 s tras el reset | Fase 2 | Pendiente: con carga por JTAG un reset borra el programa |
 
 ### 6.3 Entregables y cierre
