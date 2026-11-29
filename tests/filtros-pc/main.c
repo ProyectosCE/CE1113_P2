@@ -4,7 +4,8 @@
  * Se compila el filtros.c real del firmware junto con un driver de dsp_filter falso: en vez de
  * escribir registros, las funciones dsp_* de este archivo anotan lo que se les pidio (cargas de
  * coeficientes, EN, muestras y canal). dsp_procesar devuelve la muestra + 1, asi se sabe si una
- * muestra paso por el "hardware" o no.
+ * muestra paso por el "hardware" o no. Las dos funciones de audio que usa la medicion del cambio
+ * de filtro (audio_libres y audio_al_codec) tambien son falsas: devuelven lo que pone cada caso.
  *
  * Uso: tests/filtros-pc/ejecutar.sh (compila con gcc y corre la prueba).
  */
@@ -13,6 +14,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "audio.h"
 #include "coeficientes_dsp.h"
 #include "dsp.h"
 #include "filtros.h"
@@ -54,6 +56,23 @@ int16_t dsp_procesar(int16_t muestra, int canal)
     return (int16_t)(muestra + 1);
 }
 
+/* ---------------- Audio falso ---------------- */
+
+static struct {
+    uint32_t libres;                /* lugares libres en la cola */
+    uint32_t al_codec;              /* muestras enviadas al codec (el reloj de la medicion) */
+} audio;
+
+uint32_t audio_libres(void)
+{
+    return audio.libres;
+}
+
+uint32_t audio_al_codec(void)
+{
+    return audio.al_codec;
+}
+
 /* ---------------- Casos ---------------- */
 
 static int fallas_caso;
@@ -71,6 +90,8 @@ static void reiniciar(int respuesta_iniciar)
 {
     memset(&dsp, 0, sizeof dsp);
     dsp.respuesta_iniciar = respuesta_iniciar;
+    audio.libres = AUDIO_COLA - 1u;         /* cola vacia */
+    audio.al_codec = 0;
     filtros_iniciar();
 }
 
@@ -169,6 +190,62 @@ static void caso_nombres(void)
     }
 }
 
+/* La cola tiene 4000 muestras viejas y la vuelta del lazo duro 50 muestras */
+static void caso_medicion_del_cambio(void)
+{
+    reiniciar(0);
+    audio.al_codec = 1000;
+    filtros_seleccionar(FILTRO_BYPASS);         /* primera vuelta: sin cambio */
+    REVISAR(filtros_medicion()->cambios == 0);
+    audio.al_codec = 1050;
+    audio.libres = (AUDIO_COLA - 1u) - 4000u;
+    filtros_seleccionar(FILTRO_PASA_ALTOS);
+    const filtros_medicion_t *m = filtros_medicion();
+    REVISAR(m->cambios == 1);
+    REVISAR(m->en_cola == 4000);
+    REVISAR(m->vuelta == 50);
+    REVISAR(m->total == 50 + 4000 + FILTROS_FIFO_CODEC);
+}
+
+static void caso_sin_cambio_no_mide(void)
+{
+    reiniciar(0);
+    filtros_seleccionar(FILTRO_BYPASS);
+    audio.al_codec = 40;
+    audio.libres = (AUDIO_COLA - 1u) - 3000u;
+    filtros_seleccionar(FILTRO_PASA_BANDA);
+    for (int i = 1; i <= 100; ++i) {            /* mas vueltas con el mismo filtro */
+        audio.al_codec = 40u + 300u * (uint32_t)i;
+        audio.libres = 123;
+        filtros_seleccionar(FILTRO_PASA_BANDA);
+    }
+    const filtros_medicion_t *m = filtros_medicion();
+    REVISAR(m->cambios == 1);
+    REVISAR(m->en_cola == 3000);
+    REVISAR(m->vuelta == 40);
+}
+
+/* El arranque (SD, FAT) tarda mucho: si el switch ya estaba en un filtro, esa vuelta no cuenta */
+static void caso_primera_vuelta_no_cuenta(void)
+{
+    reiniciar(0);
+    audio.al_codec = 50000;
+    filtros_seleccionar(FILTRO_ECUALIZADOR);
+    REVISAR(filtros_medicion()->cambios == 1);
+    REVISAR(filtros_medicion()->vuelta == 0);
+}
+
+/* audio_al_codec es de 32 bits y da la vuelta a las ~27 h: la resta sin signo lo resuelve */
+static void caso_contador_da_la_vuelta(void)
+{
+    reiniciar(0);
+    audio.al_codec = 0xFFFFFF00u;
+    filtros_seleccionar(FILTRO_BYPASS);
+    audio.al_codec = 0x40u;
+    filtros_seleccionar(FILTRO_PASA_ALTOS);
+    REVISAR(filtros_medicion()->vuelta == 0x140u);
+}
+
 int main(void)
 {
     static const struct {
@@ -183,11 +260,15 @@ int main(void)
         { "cada canal llega al driver",                 caso_canales },
         { "sin dsp_filter todo queda en bypass",        caso_sin_dsp_filter },
         { "nombres de los filtros",                     caso_nombres },
+        { "medicion del cambio de filtro",              caso_medicion_del_cambio },
+        { "sin cambio de filtro no se mide",            caso_sin_cambio_no_mide },
+        { "la vuelta del arranque no cuenta",           caso_primera_vuelta_no_cuenta },
+        { "el contador del codec da la vuelta",         caso_contador_da_la_vuelta },
     };
     const int total = (int)(sizeof casos / sizeof casos[0]);
     int pasaron = 0;
 
-    printf("Prueba de filtros.c (driver de dsp_filter falso)\n");
+    printf("Prueba de filtros.c (dsp_filter y audio falsos)\n");
     for (int i = 0; i < total; ++i) {
         fallas_caso = 0;
         casos[i].correr();
