@@ -227,3 +227,7 @@ dsp/audio/*
 !dsp/audio/.gitkeep
 # Salidas generadas por el modelo (gráficas, audios filtrados, tablas)
 dsp/output/
+
+
+## Arranque BareMetal
+/Reproductor/*.local.md

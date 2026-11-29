@@ -17,6 +17,7 @@
 #define FAT_E_FORMATO       (-12)   /* sector de arranque invalido */
 #define FAT_E_INDICE        (-13)   /* no existe esa cancion */
 #define FAT_E_NO_MONTADA    (-14)
+#define FAT_E_NO_MUSIC      (-15)   /* hay varias FAT32, pero ninguna se llama MUSIC */
 
 typedef struct {
     uint32_t primer_cluster;

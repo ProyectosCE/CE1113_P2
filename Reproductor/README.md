@@ -9,6 +9,7 @@ periféricos de la FPGA (audio, botones, switches, ADC, 7 segmentos, filtro DSP 
 puente lightweight HPS-to-FPGA (`0xFF20_0000`).
 
 > Estado de la base, módulos y pendientes: [`docs/README.md`](../docs/README.md).
+> Cadena de arranque autónomo desde SD: [`ARRANQUE_SD.md`](ARRANQUE_SD.md).
 >
 > Placa: **DE1-SoC rev. F/G** (ADC LTC2308, no AD7928 como dice el enunciado).
 
@@ -100,18 +101,53 @@ Logs: `output_de1/map.log`, `output_de1/pin_assign.log`, `output_de1/build.log`.
 Si el paso 3 falla desde la terminal, abra `output_de1/reproductor.qpf` en Quartus, corra *Analysis &
 Synthesis*, luego **Tools > Tcl Scripts** -> `hps_sdram_p0_pin_assignments.tcl` -> Run, y compile.
 
+## Artefactos para el arranque desde SD
+
+El firmware ARM es común a las dos placas, pero el bitstream siempre es específico del FPGA:
+
+```bash
+make artifacts BOARD=de1-soc       # BIN común + RBF de DE1
+make artifacts BOARD=de10-standard # BIN común + RBF de DE10
+make artifacts-all                 # genera y verifica las dos variantes
+```
+
+| Artefacto | Uso |
+|---|---|
+| `sw/build/reproductor.elf` | Depuración, símbolos y mapa; no se copia a la SD de producción |
+| `sw/build/reproductor.bin` | Imagen bare metal que U-Boot cargará en `0xFFFF0000` |
+| `output_de1/reproductor.rbf` | Configuración FPGA de la DE1-SoC |
+| `output_de10/reproductor.rbf` | Configuración FPGA de la DE10-Standard |
+
+El BIN contiene únicamente las secciones cargables; `start.S` limpia BSS al arrancar. El build
+verifica punto de entrada, rango de carga, tamaño y vector inicial. El consumo completo de OCRAM
+se consulta en el reporte de `make sw`, no en el tamaño del BIN.
+
+Los RBF se generan mediante `quartus_cpf` con `bitstream_compression=on`, igual que en los flujos
+SoC oficiales de Terasic para Cyclone V. En Cyclone V se usa `quartus_cpf -c` **sin `--hps`**;
+esa opción corresponde a otras familias y provoca el error de HPS IOCSR. Los RBF son archivos raw
+para `fpga load`/FPGA Manager y no se deben intercambiar entre DE1 y DE10.
+
+La prueba física del Hito 6 confirmó el formato de la DE1 usada. Con MSEL `01010`, un RBF sin
+compresión de `7 007 184 bytes` dejó `FPGAMGR_STAT=0x52` (`MODE=2`) y `fpga load` terminó con
+`Error -6`. El RBF comprimido de `2 117 068 bytes` cargó correctamente: `FPGAMGR_STAT=0x54`
+(`MODE=4`, usuario), y los registros del puente LW en `0xFF200000` y `0xFF200040` respondieron.
+El script versionado no contiene un tamaño manual: el generador sustituye el tamaño esperado desde
+el artefacto real y `fpga load` utiliza `${filesize}` obtenido por `fatload`.
+
 ## Software del ARM
 
 ```bash
-make prog        # primero: programar la FPGA (la consola y los periféricos están en ella)
-make sw          # compila sw/build/reproductor.elf
+make prog        # JTAG: programa primero la FPGA para usar consola/perifericos
+make sw          # genera y verifica reproductor.elf y reproductor.bin para la placa activa
 make gdbserver   # terminal 1 (se queda corriendo)
 make consola     # terminal 2
 make load        # terminal 3: carga y ejecuta (o make debug para abrir gdb en main)
 ```
 
-`make run` hace `make prog` y `make load` seguidos. `make consola` solo funciona con la FPGA
-programada: la JTAG UART es un periférico de la FPGA.
+`make run` ejecuta `make prog` y `make load`. `make consola` solo funciona con
+la FPGA programada porque la JTAG UART es un periférico de ella. El flujo
+autónomo desde SD no necesita JTAG: U-Boot programa el RBF y lanza
+`reproductor.bin` automáticamente.
 
 Estructura, módulos y estado: [`sw/README.md`](sw/README.md).
 
