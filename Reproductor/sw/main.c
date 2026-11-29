@@ -17,6 +17,7 @@
 #include "jtag_uart.h"
 #include "placa.h"
 #include "keys.h"
+#include "placa.h"
 #include "sdmmc.h"
 #include "switches.h"
 

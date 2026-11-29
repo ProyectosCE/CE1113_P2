@@ -8,7 +8,7 @@ Acceso directo a registros, sin HAL. Todas las direcciones están en `include/hw
 Desde `Reproductor/`, con la FPGA ya programada (`make prog`):
 
 ```bash
-make sw          # compila sw/build/reproductor.elf (muestra el tamaño)
+make sw          # genera reproductor.elf y reproductor.bin; valida OCRAM y carga
 make gdbserver   # terminal 1: gdb-server del Cortex-A9 (se queda corriendo)
 make consola     # terminal 2: consola JTAG UART
 make load        # terminal 3: carga el programa y lo deja corriendo
@@ -56,7 +56,7 @@ sw/
 | `volumen` | Factor de ganancia a partir del ADC | Básico (lineal); pendiente curva logarítmica |
 | `ui` | HEX (MM:SS, canción), LEDs (filtro y estado), consola; llama a `pantalla` | Listo |
 | `pantalla` | VGA: título, artista, álbum, archivo y formato; canción N de M; estado; tiempo con barra; volumen; filtro activo; lista de canciones | Listo |
-| `fat` | FAT32 de la SD (con MBR o sin particiones): lista los `.wav` del directorio raíz con nombre largo, abre, lee y busca | Listo (solo raíz, nombres ASCII) |
+| `fat` | FAT32 de la SD: prefiere la partición etiquetada `MUSIC`, conserva tarjetas heredadas con una única FAT y lista los `.wav` de la raíz | Listo (solo raíz, nombres ASCII) |
 | `wav` | Cabecera WAV (PCM 16 bits, mono/estéreo) y metadatos `LIST/INFO` (título, artista, álbum) antes o después de `data` | Listo |
 | `remuestreo` | Cualquier frecuencia de 4 a 48 kHz → 44.1 kHz, interpolación lineal | Listo |
 | `tono` | Tono de 441 Hz de prueba | Respaldo: suena solo si no hay SD o no tiene `.wav` |
@@ -111,7 +111,24 @@ Al cargar por JTAG no corre ningún preloader, así que el firmware hace lo que 
 
 ## Memoria
 
-Con `make sw` se imprime el tamaño; el detalle por símbolo queda en `build/reproductor.map`.
-El código, los datos y las pilas (IRQ 1 KB, SVC 2 KB) deben caber en los 64 KB de la OCRAM; el
-linker falla con un mensaje si no caben. Los buffers de lectura de la SD (bloques de 512 bytes)
-y de audio deben dimensionarse con eso en mente.
+Con `make sw` se imprime el tamaño de las secciones y un reporte que incluye BSS, pilas y las
+reservas que no aparecen en el tamaño del archivo binario. El detalle por símbolo queda en
+`build/reproductor.map`.
+
+El código y los datos crecen desde `0xFFFF0000`; las pilas IRQ (1 KB) y SVC (2 KB) crecen desde
+el extremo superior de los 64 KB de OCRAM. El linker aplica dos protecciones:
+
+1. nunca permite que la imagen y las pilas se solapen;
+2. exige conservar al menos 8 KB libres entre BSS y las pilas.
+
+El segundo límite avisa con anticipación cuándo revisar buffers o evaluar la migración a DDR3.
+Puede verificarse sin afectar el firmware normal con:
+
+```bash
+make test-ocram-guard
+```
+
+La prueba calcula sus tamaños desde el ELF actual y comprueba tres fronteras: acepta exactamente
+8 KB libres, rechaza el siguiente crecimiento alineado y rechaza por separado un solapamiento
+real con las pilas. Los buffers de lectura de SD y audio deben dimensionarse teniendo en cuenta
+el campo `crecimiento disponible` del reporte, no únicamente `arm-none-eabi-size`.

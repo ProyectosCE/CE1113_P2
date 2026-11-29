@@ -144,5 +144,5 @@ void hps_iniciar(void)
     REG32(HPS_RSTMGR_PERMODRST) |= 1u << 6;        /* watchdog L4WD0 en reset */
     (void)hps_relojes();                           /* 800 MHz; ver hps_mhz() */
     REG32(HPS_RSTMGR_BRGMODRST) = 0;               /* puentes fuera de reset */
-    REG32(HPS_L3_REMAP) |= (1u << 3) | (1u << 4);  /* puentes H2F y LW visibles */
+    REG32(HPS_L3_REMAP) |= (1u << 3) | (1u << 4); /* puentes H2F y LW visibles; preservar remaps */
 }
