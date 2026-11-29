@@ -11,11 +11,15 @@ ifeq ($(filter $(BOARD),de10 de10-standard DE10-Standard),$(BOARD))
   PINS    := pines_de10_standard.qsf
   OUT     := output_de10
   SYS_DIR := reproductor_de10
+  PLACA   := DE10-Standard
+  PLACA_ID:= de10-standard
 else
   DEVICE  := 5CSEMA5F31C6
   PINS    := pines_de1_soc.qsf
   OUT     := output_de1
   SYS_DIR := reproductor_de1
+  PLACA   := DE1-SoC
+  PLACA_ID:= de1-soc
 endif
 
 ENV     := source $(S)/general/env.sh >/dev/null &&
@@ -31,6 +35,7 @@ info:
 	@echo "Dispositivo  : $(DEVICE)"
 	@echo "Pines        : $(PINS)"
 	@echo "Salida HW    : $(OUT)/"
+	@echo "Firmware     : PLACA_NOMBRE=\"$(PLACA)\""
 
 qsys:
 	$(ENV) qsys-edit $(SYS).qsys &
@@ -76,7 +81,7 @@ artifacts: sw rbf
 artifacts-all: sw rbf-de1 rbf-de10
 
 run: $(OUT)/$(SYS).sof sw
-	./ejecutar_placa.sh
+	BOARD=$(PLACA_ID) OUT=$(OUT) ./ejecutar_placa.sh
 
 report:
 	@cat $$(ls $(OUT)/output_files/$(SYS).fit.summary $(OUT)/$(SYS).fit.summary 2>/dev/null | head -1)
@@ -100,12 +105,20 @@ SW_SRCS  := $(wildcard $(SW)/arranque/*.S $(SW)/*.c $(SW)/drivers/*.c $(SW)/repr
 SW_HDRS  := $(wildcard $(SW)/include/*.h $(SW)/drivers/*.h $(SW)/reproductor/*.h)
 CFLAGS   := -mcpu=cortex-a9 -marm -mno-unaligned-access -O2 -g -std=c11 -ffreestanding -nostdlib \
             -ffunction-sections -fdata-sections -Wall -Wextra \
-            -I$(SW)/include -I$(SW)/drivers -I$(SW)/reproductor
+            -I$(SW)/include -I$(SW)/drivers -I$(SW)/reproductor \
+            -DPLACA_NOMBRE='"$(PLACA)"'
 LDFLAGS  := -T $(SW)/arranque/ocram.ld -Wl,--gc-sections -Wl,-Map=$(SW_BUILD)/reproductor.map
 LDLIBS   := -lgcc
 
+# Guarda la placa del ultimo build. Al cambiar BOARD, fuerza un ELF/BIN nuevo
+# porque PLACA_NOMBRE forma parte del firmware, sin recompilar innecesariamente.
+PLACA_SW := $(SW_BUILD)/placa.txt
+$(PLACA_SW): FORCE
+	@mkdir -p $(SW_BUILD)
+	@echo '$(PLACA)' | cmp -s - $@ || echo '$(PLACA)' > $@
+
 sw: $(ELF) $(BIN) check-ocram check-bin
-$(ELF): $(SW_SRCS) $(SW_HDRS) $(SW)/arranque/ocram.ld
+$(ELF): $(SW_SRCS) $(SW_HDRS) $(SW)/arranque/ocram.ld $(PLACA_SW)
 	@mkdir -p $(SW_BUILD)
 	$(CC) $(CFLAGS) $(LDFLAGS) $(SW_SRCS) $(LDLIBS) -o $@
 	@$(SIZE) $@
@@ -176,7 +189,7 @@ gdbserver:
 	$(S)/hps/gdb-server.sh
 
 load: $(ELF)
-	./ejecutar_placa.sh --solo-sw
+	BOARD=$(PLACA_ID) OUT=$(OUT) ./ejecutar_placa.sh --solo-sw
 
 debug: $(ELF)
 	$(GDB) -x $(SW)/cargar.gdb $(ELF)
@@ -195,4 +208,6 @@ clean-all: clean-sw
 
 .PHONY: all info qsys gen hw prog rbf check-rbf rbf-de1 rbf-de10 artifacts \
         artifacts-all run report sw check-ocram check-bin test-ocram-guard test-fat-music \
-        gdbserver load debug consola clean-sw clean clean-all
+        gdbserver load debug consola clean-sw clean clean-all FORCE
+
+FORCE:

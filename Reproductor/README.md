@@ -121,11 +121,15 @@ el artefacto real y `fpga load` utiliza `${filesize}` obtenido por `fatload`.
 ## Software del ARM
 
 ```bash
-make sw          # genera y verifica reproductor.elf y reproductor.bin
+make prog        # JTAG: programa primero la FPGA para usar consola/perifericos
+make sw          # genera y verifica reproductor.elf y reproductor.bin para la placa activa
 make gdbserver   # terminal 1 (se queda corriendo)
 make consola     # terminal 2
 make load        # terminal 3: carga y ejecuta (o make debug para abrir gdb en main)
 ```
+
+`make run` ejecuta `make prog` y `make load`. El flujo autónomo desde SD no
+necesita JTAG: U-Boot programa el RBF y lanza `reproductor.bin` automáticamente.
 
 Estructura, módulos y estado: [`sw/README.md`](sw/README.md).
 

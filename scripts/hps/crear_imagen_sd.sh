@@ -27,11 +27,19 @@ readonly SYSTEM_SIZE_MIB=256
 readonly SYSTEM_SECTORS=$((SYSTEM_SIZE_MIB * 1024 * 1024 / SECTOR_SIZE))   # 524288 sectores
 readonly SYSTEM_END_SEC=$((SYSTEM_START_SEC + SYSTEM_SECTORS - 1))         # 534527
 
-# Espacio reservado posterior (a partir del sector 534528 = 261 MiB) para futura P2 MUSIC
-readonly MUSIC_RESERVED_START_SEC=$((SYSTEM_END_SEC + 1))
+# Partición 2: MUSIC. La imagen usa 256 MiB; al grabarla, el script expande P2
+# hasta el final útil de la tarjeta y vuelve a formatearla.
+readonly MUSIC_PART_NUM=2
+readonly MUSIC_TYPE="0c"
+readonly MUSIC_LABEL="MUSIC"
+readonly MUSIC_VOL_ID="20261129"
+readonly MUSIC_START_SEC=$((SYSTEM_END_SEC + 1))
+readonly MUSIC_SIZE_MIB=256
+readonly MUSIC_SECTORS=$((MUSIC_SIZE_MIB * 1024 * 1024 / SECTOR_SIZE))
+readonly MUSIC_END_SEC=$((MUSIC_START_SEC + MUSIC_SECTORS - 1))
 
-# Tamaño total mínimo de la imagen: 262 MiB
-readonly IMG_TOTAL_MIB=262
+# Un MiB final permite conservar alineación y detectar límites con claridad.
+readonly IMG_TOTAL_MIB=518
 readonly IMG_TOTAL_SECTORS=$((IMG_TOTAL_MIB * 1024 * 1024 / SECTOR_SIZE))  # 536576 sectores
 readonly IMG_TOTAL_BYTES=$((IMG_TOTAL_SECTORS * SECTOR_SIZE))
 
@@ -41,11 +49,11 @@ Uso simple (recomendado):
   $0
 
 Genera por defecto:
-  $REPO_ROOT/build/sd-reproductor-hito7.img
+  $REPO_ROOT/build/sd-reproductor-hito8.img
 
 Opciones avanzadas:
   --uboot-sfp <archivo>  (por defecto: $UBOOT_BUILD/u-boot-with-spl.sfp)
-  --out <archivo.img>    (por defecto: $REPO_ROOT/build/sd-reproductor-hito7.img)
+  --out <archivo.img>    (por defecto: $REPO_ROOT/build/sd-reproductor-hito8.img)
   --rbf <archivo>        (por defecto: $PROJECT_DIR/output_de1/reproductor.rbf)
   --bin <archivo>        (por defecto: $PROJECT_DIR/sw/build/reproductor.bin)
   --boot-cmd <archivo>   (por defecto: $PROJECT_DIR/sw/arranque/boot.cmd)
@@ -56,7 +64,7 @@ EOF
 }
 
 UBOOT_SFP="$UBOOT_BUILD/u-boot-with-spl.sfp"
-OUT_IMG="$REPO_ROOT/build/sd-reproductor-hito7.img"
+OUT_IMG="$REPO_ROOT/build/sd-reproductor-hito8.img"
 RBF_FILE="$PROJECT_DIR/output_de1/reproductor.rbf"
 BIN_FILE="$PROJECT_DIR/sw/build/reproductor.bin"
 BOOT_CMD="$PROJECT_DIR/sw/arranque/boot.cmd"
@@ -100,8 +108,10 @@ fi
 echo "==> [1/6] Validando geometría MBR y tamaño de artefactos..."
 (( LOADER_START_SEC % ALIGN_SECTORS == 0 )) || exit 1
 (( SYSTEM_START_SEC % ALIGN_SECTORS == 0 )) || exit 1
+(( MUSIC_START_SEC % ALIGN_SECTORS == 0 ))  || exit 1
 (( LOADER_END_SEC < SYSTEM_START_SEC ))     || exit 1
-(( SYSTEM_END_SEC < IMG_TOTAL_SECTORS ))    || exit 1
+(( SYSTEM_END_SEC < MUSIC_START_SEC ))      || exit 1
+(( MUSIC_END_SEC < IMG_TOTAL_SECTORS ))     || exit 1
 
 LOADER_MAX_BYTES=$((LOADER_SECTORS * SECTOR_SIZE))
 SFP_SIZE_BYTES=$(stat -c '%s' "$UBOOT_SFP")
@@ -125,6 +135,7 @@ sfdisk --quiet --label dos "$OUT_IMG" << SFDISK_EOF
 unit: sectors
 
 ${OUT_IMG}1 : start=${SYSTEM_START_SEC}, size=${SYSTEM_SECTORS}, type=${SYSTEM_TYPE}, bootable
+${OUT_IMG}2 : start=${MUSIC_START_SEC}, size=${MUSIC_SECTORS}, type=${MUSIC_TYPE}
 ${OUT_IMG}3 : start=${LOADER_START_SEC}, size=${LOADER_SECTORS}, type=${LOADER_TYPE}
 SFDISK_EOF
 
@@ -150,7 +161,7 @@ BIN_HEX="0"
     echo "UBOOT_VERSION=${UBOOT_COMMIT}"
     echo "LAYOUT_MBR_P3_LOADER=start=${LOADER_START_SEC},sectors=${LOADER_SECTORS},type=0xA2,size=${LOADER_SIZE_MIB}MiB"
     echo "LAYOUT_MBR_P1_SYSTEM=start=${SYSTEM_START_SEC},sectors=${SYSTEM_SECTORS},type=0x0C,size=${SYSTEM_SIZE_MIB}MiB,label=${SYSTEM_LABEL}"
-    echo "LAYOUT_MBR_P2_MUSIC_RESERVED_START=${MUSIC_RESERVED_START_SEC}"
+    echo "LAYOUT_MBR_P2_MUSIC=start=${MUSIC_START_SEC},sectors=${MUSIC_SECTORS},type=0x0C,size=${MUSIC_SIZE_MIB}MiB,label=${MUSIC_LABEL}; expanded_on_write=true"
     echo "UBOOT_WITH_SPL_SFP_BYTES=${SFP_SIZE_BYTES}"
     echo "UBOOT_WITH_SPL_SFP_SHA256=${SFP_SHA256}"
     if [[ -n "$RBF_FILE" ]]; then
@@ -191,6 +202,11 @@ mcopy -i "$SYSTEM_PART_IMG" "$MANIFEST_FILE" ::/MANIFEST.TXT
 
 dd if="$SYSTEM_PART_IMG" of="$OUT_IMG" bs="$SECTOR_SIZE" seek="$SYSTEM_START_SEC" conv=notrunc status=none
 
+MUSIC_PART_IMG="${TMP_DIR}/music_fat32.img"
+truncate -s $((MUSIC_SECTORS * SECTOR_SIZE)) "$MUSIC_PART_IMG"
+mkfs.vfat -F 32 -n "$MUSIC_LABEL" -i "$MUSIC_VOL_ID" "$MUSIC_PART_IMG" >/dev/null
+dd if="$MUSIC_PART_IMG" of="$OUT_IMG" bs="$SECTOR_SIZE" seek="$MUSIC_START_SEC" conv=notrunc status=none
+
 echo "==> [5/6] Releyendo tabla MBR y verificando firmas BootROM..."
 sfdisk --dump "$OUT_IMG"
 
@@ -207,6 +223,10 @@ mdir -i "${OUT_IMG}@@${SYSTEM_BYTE_OFFSET}" ::/
 
 echo "--- Contenido extraído de SYSTEM/MANIFEST.TXT ---"
 mcopy -i "${OUT_IMG}@@${SYSTEM_BYTE_OFFSET}" ::/MANIFEST.TXT -
+
+echo "--- Contenido inicial de MUSIC (FAT32) ---"
+MUSIC_BYTE_OFFSET=$((MUSIC_START_SEC * SECTOR_SIZE))
+mdir -i "${OUT_IMG}@@${MUSIC_BYTE_OFFSET}" ::/
 
 IMG_SHA256=$(sha256sum "$OUT_IMG" | awk '{print $1}')
 echo "=============================================================================="

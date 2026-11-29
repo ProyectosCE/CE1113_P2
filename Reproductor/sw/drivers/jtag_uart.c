@@ -5,31 +5,27 @@
 #define JTAG_UART_CTRL  (JTAG_UART_BASE + 0x4u)    /* bits 31:16 = espacio libre */
 
 /*
- * En arranque autonomo (sin PC ni terminal JTAG leyendo el FIFO de 64 bytes),
- * una vez que se llena el FIFO no hay consumidor. Si el primer caracter agota
- * el timeout corto, marcamos la consola como ausente para no bloquear cada
- * uart_putc() posterior; si mas adelante aparece espacio en el FIFO (se
- * conecta un terminal JTAG), se reactiva automaticamente.
+ * Si nadie lee el FIFO de 64 caracteres, la primera espera agotada cambia a
+ * modo sin consola. Desde entonces se descartan caracteres mientras no haya
+ * espacio, evitando bloquear el arranque autonomo. Cuando un terminal vuelve
+ * a vaciar el FIFO, la espera normal se reactiva automaticamente.
  */
-static int consola_ausente;
+static int sin_consola;
 
 void uart_putc(char c)
 {
-    if (REG32(JTAG_UART_CTRL) >> 16) {
-        consola_ausente = 0;
-        REG32(JTAG_UART_DATA) = (uint32_t)c;
-        return;
+    if (sin_consola) {
+        if ((REG32(JTAG_UART_CTRL) >> 16) == 0)
+            return;
+        sin_consola = 0;
     }
-    if (consola_ausente)
-        return;
-
-    for (uint32_t t = 0; t < 200000u; ++t) {
+    for (uint32_t t = 0; t < 2000000u; ++t) {
         if (REG32(JTAG_UART_CTRL) >> 16) {
             REG32(JTAG_UART_DATA) = (uint32_t)c;
             return;
         }
     }
-    consola_ausente = 1;
+    sin_consola = 1;
 }
 
 void uart_puts(const char *s)

@@ -1,5 +1,5 @@
 /*
- * Reproductor de audio - DE1-SoC, HPS en bare metal.
+ * Reproductor de audio - DE1-SoC o DE10-Standard, HPS en bare metal.
  *
  * Esqueleto de la aplicacion: inicializa todos los perifericos y corre el lazo principal
  * (botones -> player, switches -> filtro, ADC -> volumen, audio, interfaz). La fuente de audio
@@ -16,6 +16,7 @@
 #include "hps.h"
 #include "jtag_uart.h"
 #include "keys.h"
+#include "placa.h"
 #include "sdmmc.h"
 #include "switches.h"
 
@@ -36,7 +37,7 @@ static void informar(const char *nombre, int ok)
 int main(void)
 {
     hps_iniciar();
-    uart_puts("\r\n=== Reproductor DE1-SoC ===\r\n");
+    uart_puts("\r\n=== Reproductor " PLACA_NOMBRE " ===\r\n");
 
     gic_iniciar();
     keys_iniciar();

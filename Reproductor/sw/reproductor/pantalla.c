@@ -1,6 +1,7 @@
 #include "pantalla.h"
 #include "fat.h"
 #include "filtros.h"
+#include "placa.h"
 #include "player.h"
 #include "vga.h"
 #include "volumen.h"
@@ -104,7 +105,8 @@ static void dibujar_fijo(void)
     vga_repetir(0, 0, VGA_COLUMNAS, ' ', C_TITULO);
     vga_celda(1, 0, VGA_SIM_NOTA, C_TITULO);
     vga_texto(3, 0, "Reproductor de audio WAV", C_TITULO, 0);
-    vga_texto(VGA_COLUMNAS - 20, 0, "CE-1113  DE1-SoC", C_TITULO, 0);
+    static const char placa[] = "CE-1113  " PLACA_NOMBRE;
+    vga_texto(VGA_COLUMNAS - 4 - (int)(sizeof(placa) - 1), 0, placa, C_TITULO, 0);
 
     vga_repetir(0, 3, VGA_COLUMNAS, VGA_SIM_LINEA, C_ETIQUETA);
     vga_repetir(0, 15, VGA_COLUMNAS, VGA_SIM_LINEA, C_ETIQUETA);

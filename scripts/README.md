@@ -28,8 +28,8 @@ Todos los scripts viven en `scripts/` (los ejemplos solo tienen Makefiles), por 
 
 | Script | Funcion |
 |---|---|
-| `crear_imagen_sd.sh` | Sin argumentos compila los artefactos DE1 y genera/valida `build/sd-reproductor-hito7.img`; nunca escribe `/dev/*` |
-| `grabar_imagen_sd.sh` | Sin argumentos detecta la microSD, muestra sus datos, pide confirmar el dispositivo y graba con verificación SHA-256 releída |
+| `crear_imagen_sd.sh` | Sin argumentos compila los artefactos DE1 y genera/valida `build/sd-reproductor-hito8.img` con A2, SYSTEM y MUSIC; nunca escribe `/dev/*` |
+| `grabar_imagen_sd.sh` | Primera instalación: crea P2 `MUSIC`; actualizaciones: escribe solo LOADER/SYSTEM y preserva íntegramente MUSIC |
 | `gdb-server.sh` | Arranca el gdb-server de Ashling (incluido en Quartus) para el Cortex-A9, puerto 3334 |
 
 **`scripts/hw/`** (verificación del hardware propio)
