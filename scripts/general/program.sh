@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Programa la DE1-SoC (FPGA) con un .sof por JTAG (USB-Blaster).
-# Uso: program.sh archivo.sof [indice-dispositivo]   (por defecto 2: la FPGA, el 1 es el HPS/ARM)
+# Programa la FPGA de la DE1-SoC o la DE10-Standard con un .sof por JTAG (USB-Blaster II).
+# Uso: program.sh archivo.sof [indice-dispositivo]   (por defecto 2: la FPGA, el 1 es el HPS/ARM;
+# la cadena JTAG es igual en las dos placas)
 set -e
 SOF="${1:?Uso: $0 archivo.sof [indice-dispositivo]}"
 DEV="${2:-2}"

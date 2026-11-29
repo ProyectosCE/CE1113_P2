@@ -72,7 +72,7 @@ usuario normal:
 
 ```bash
 sudo killall jtagd     # por si quedo un jtagd corriendo como root
-jtagconfig             # debe listar 4BA00477 SOCVHPS y 02D120DD 5CSE(BA5|MA5)
+jtagconfig             # 4BA00477 SOCVHPS y la FPGA: 02D120DD (DE1-SoC) o 02D020DD (DE10-Standard)
 ```
 
 ## Uso

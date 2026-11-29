@@ -29,9 +29,14 @@ puente lightweight HPS-to-FPGA (`0xFF20_0000`).
 
 - Quartus Prime Lite **25.1std** en `~/altera_lite/25.1std` (otra ruta: `export ALTERA_ROOT=...`).
 - IP del **University Program** en el IP Catalog (audio, ADC y VGA). Vienen con Quartus 25.1std.
-- DE1-SoC conectada por el USB-Blaster II y reglas udev instaladas (ver *Reglas udev del
-  USB-Blaster* en [`scripts/README.md`](../scripts/README.md)). `jtagconfig` debe mostrar `4BA00477 SOCVHPS` (1)
-  y `02D120DD 5CSE(BA5|MA5)` (2).
+- DE1-SoC o DE10-Standard conectada por el USB-Blaster II (conector USB tipo B) y reglas udev
+  instaladas (ver *Reglas udev del USB-Blaster* en [`scripts/README.md`](../scripts/README.md)).
+  `jtagconfig` debe mostrar el HPS en la posición 1 y la FPGA en la 2:
+
+  | Placa | (1) HPS | (2) FPGA |
+  |---|---|---|
+  | DE1-SoC | `4BA00477 SOCVHPS` | `02D120DD 5CSE(BA5\|MA5)` |
+  | DE10-Standard | `4BA00477 SOCVHPS` | `02D020DD 5CSEBA6(.\|ES)/5CSEMA6/..` (es el 5CSXFC6D6; Quartus lo confirma al programar) |
 - Software del ARM: compilador de 32 bits y gdb con soporte ARM:
   `sudo apt install gcc-arm-none-eabi binutils-arm-none-eabi gdb-multiarch`.
   El gdb-server para el Cortex-A9 es el de Ashling que viene con Quartus
@@ -60,7 +65,16 @@ make hw BOARD=de10            # o elegir la placa solo para un comando
 ```
 
 `reproductor.qsys` queda con el FPGA de la DE1-SoC; `make` le pasa el de la placa activa a
-`qsys-generate` (`--part`). En el resto de esta sección, `output_de1/` es la carpeta de la DE1-SoC
+`qsys-generate` (`--part`) y al firmware el nombre de la placa (`PLACA_NOMBRE`, se ve en la consola
+y en el VGA). `make run` y `make load` usan la misma placa que el resto de `make`.
+
+Los IP del University Program que tienen una placa elegida no cambian con `--part`, y sirven en las
+dos placas: el ADC (*DE1-SoC*, rev. F o posterior, LTC2308) se probó en las dos, y `av_config`
+(*DE10-Standard*, codec WM8731 en las dos) se probó en la DE10-Standard; falta repetir
+[`tests/inc2-audio/`](../tests/inc2-audio/README.md) en la DE1-SoC con esta configuración.
+
+En la DE10-Standard se probó el 2026-11-28 el reproductor completo (SD FAT32 con WAV, audio,
+volumen, VGA, KEY y SW) y [`tests/io-adc/`](../tests/io-adc/README.md). En el resto de esta sección, `output_de1/` es la carpeta de la DE1-SoC
 (en la DE10-Standard, `output_de10/`).
 
 ```bash
@@ -128,8 +142,10 @@ make consola     # terminal 2
 make load        # terminal 3: carga y ejecuta (o make debug para abrir gdb en main)
 ```
 
-`make run` ejecuta `make prog` y `make load`. El flujo autónomo desde SD no
-necesita JTAG: U-Boot programa el RBF y lanza `reproductor.bin` automáticamente.
+`make run` ejecuta `make prog` y `make load`. `make consola` solo funciona con
+la FPGA programada porque la JTAG UART es un periférico de ella. El flujo
+autónomo desde SD no necesita JTAG: U-Boot programa el RBF y lanza
+`reproductor.bin` automáticamente.
 
 Estructura, módulos y estado: [`sw/README.md`](sw/README.md).
 

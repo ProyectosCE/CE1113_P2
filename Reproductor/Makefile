@@ -110,8 +110,8 @@ CFLAGS   := -mcpu=cortex-a9 -marm -mno-unaligned-access -O2 -g -std=c11 -ffreest
 LDFLAGS  := -T $(SW)/arranque/ocram.ld -Wl,--gc-sections -Wl,-Map=$(SW_BUILD)/reproductor.map
 LDLIBS   := -lgcc
 
-# Guarda la placa del ultimo build. Al cambiar BOARD, fuerza un ELF/BIN nuevo
-# porque PLACA_NOMBRE forma parte del firmware, sin recompilar innecesariamente.
+# placa.txt guarda la placa del último build: si cambia, el .elf se recompila (el nombre de la
+# placa va dentro del firmware). Solo se reescribe cuando cambia, así no recompila de más.
 PLACA_SW := $(SW_BUILD)/placa.txt
 $(PLACA_SW): FORCE
 	@mkdir -p $(SW_BUILD)

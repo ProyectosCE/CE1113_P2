@@ -7,7 +7,8 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 S="$DIR/../scripts"
 source "$S/general/env.sh" >/dev/null
 
-# El Makefile pasa BOARD/OUT. Si se ejecuta directamente, usar .board.mk o DE1.
+# Placa: la que pasa el Makefile (make run/load, con BOARD=... o .board.mk); si el script se
+# corre directo, la de .board.mk (seleccionar_placa.sh) o, si no existe, la DE1-SoC.
 if [ -z "${BOARD:-}" ] || [ -z "${OUT:-}" ]; then
     BOARD="de1-soc"
     OUT="output_de1"
@@ -47,7 +48,7 @@ if [ "$DO_SW" -eq 0 ]; then
     exit 0
 fi
 
-# En modo solo software la FPGA ya debe contener la placa seleccionada.
+# Solo software: la FPGA ya debe estar programada (la consola y los periféricos están en ella)
 if [ "$DO_HW" -eq 0 ]; then
     echo ">> Solo software: la FPGA debe estar programada con $OUT/reproductor.sof (make prog)."
 fi
@@ -115,4 +116,4 @@ if [ "$DO_HW" -eq 1 ]; then
 else
     echo ">> Listo: software en ejecucion en $BOARD."
 fi
-echo ">> La salida se ve con 'make consola' despues de programar la FPGA."
+echo ">> La salida del programa se ve con 'make consola' (despues de programar la FPGA)."
