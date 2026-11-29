@@ -1,6 +1,6 @@
 # Pruebas del modelo DSP en Python (dsp/): diseño de los filtros, modelo en punto fijo
 # bit-exacto, vectores de prueba del testbench y tabla de coeficientes del firmware
-# (coeficientes_dsp.h), ver docs/dsp/.
+# (coeficientes_dsp.h) y de la prueba en la placa (tests/hex-dsp/vectores_dsp.h), ver docs/dsp/.
 #
 # Va aparte de ci.yml porque valida otra cosa y solo corre cuando cambia algo del modelo.
 # Se prueba con la versión mínima soportada (3.11) y con una reciente.
@@ -13,6 +13,7 @@ on:
       - "dsp/**"
       - "scripts/dsp/**"
       - "Reproductor/sw/reproductor/coeficientes_dsp.h"
+      - "tests/hex-dsp/vectores_dsp.h"
       - ".github/workflows/dsp-modelo.yml"
   pull_request:
     branches: [develop, main]
@@ -20,6 +21,7 @@ on:
       - "dsp/**"
       - "scripts/dsp/**"
       - "Reproductor/sw/reproductor/coeficientes_dsp.h"
+      - "tests/hex-dsp/vectores_dsp.h"
       - ".github/workflows/dsp-modelo.yml"
 
 concurrency:
