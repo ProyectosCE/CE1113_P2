@@ -110,6 +110,11 @@ SoC oficiales de Terasic para Cyclone V. Son archivos raw para `fpga load`/FPGA 
 deben intercambiar entre DE1 y DE10. Antes de automatizar su carga se comprobará en U-Boot el
 modo MSEL compatible con bitstream comprimido y se hará la prueba física correspondiente.
 
+En la DE1 usada durante el Hito 2 se leyó `FPGAMGR_STAT=0x00000094`: modo usuario, pero campo
+MSEL `0x12`, reservado para configuración normal desde HPS. No se debe intentar aún `fpga load`.
+Antes del Hito 6 habrá que fijar los interruptores MSEL al modo PP32 con descompresión indicado
+por Terasic y comprobar el valor esperado del registro (`0x50` antes de la configuración).
+
 ## Software del ARM
 
 ```bash

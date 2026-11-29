@@ -8,6 +8,7 @@
  *
  * Las interrupciones entran por irq_entry y se despachan en C con irq_despachar() (gic.c).
  */
+    .file "start.S"
     .section .vectors, "ax"
     .arm
     .global _start
