@@ -84,10 +84,36 @@ Logs: `output_de1/map.log`, `output_de1/pin_assign.log`, `output_de1/build.log`.
 Si el paso 3 falla desde la terminal, abra `output_de1/reproductor.qpf` en Quartus, corra *Analysis &
 Synthesis*, luego **Tools > Tcl Scripts** -> `hps_sdram_p0_pin_assignments.tcl` -> Run, y compile.
 
+## Artefactos para el arranque desde SD
+
+El firmware ARM es común a las dos placas, pero el bitstream siempre es específico del FPGA:
+
+```bash
+make artifacts BOARD=de1-soc       # BIN común + RBF de DE1
+make artifacts BOARD=de10-standard # BIN común + RBF de DE10
+make artifacts-all                 # genera y verifica las dos variantes
+```
+
+| Artefacto | Uso |
+|---|---|
+| `sw/build/reproductor.elf` | Depuración, símbolos y mapa; no se copia a la SD de producción |
+| `sw/build/reproductor.bin` | Imagen bare metal que U-Boot cargará en `0xFFFF0000` |
+| `output_de1/reproductor.rbf` | Configuración FPGA de la DE1-SoC |
+| `output_de10/reproductor.rbf` | Configuración FPGA de la DE10-Standard |
+
+El BIN contiene únicamente las secciones cargables; `start.S` limpia BSS al arrancar. El build
+verifica punto de entrada, rango de carga, tamaño y vector inicial. El consumo completo de OCRAM
+se consulta en el reporte de `make sw`, no en el tamaño del BIN.
+
+Los RBF se generan mediante `quartus_cpf` con `bitstream_compression=on`, igual que en los flujos
+SoC oficiales de Terasic para Cyclone V. Son archivos raw para `fpga load`/FPGA Manager. No se
+deben intercambiar entre DE1 y DE10. Antes de automatizar su carga se comprobará en U-Boot el
+modo MSEL compatible con bitstream comprimido y se hará la prueba física correspondiente.
+
 ## Software del ARM
 
 ```bash
-make sw          # compila sw/build/reproductor.elf
+make sw          # genera y verifica reproductor.elf y reproductor.bin
 make gdbserver   # terminal 1 (se queda corriendo)
 make consola     # terminal 2
 make load        # terminal 3: carga y ejecuta (o make debug para abrir gdb en main)

@@ -16,6 +16,15 @@ ENTRY(_start)
 
 PILA_IRQ = 1K;
 PILA_SVC = 2K;
+RESERVA_TOPE = 8;
+
+/*
+ * No se permite consumir los ultimos 8 KiB libres. Este margen hace que el
+ * build avise antes del solapamiento real con las pilas y deja espacio para
+ * crecimiento incidental entre revisiones. Si se alcanza, se debe revisar el
+ * mapa y decidir conscientemente entre reducir buffers o migrar a DDR3.
+ */
+MARGEN_OCRAM = 8K;
 
 SECTIONS
 {
@@ -39,10 +48,29 @@ SECTIONS
         __bss_end = .;
     } > OCRAM
 
-    /* ORIGIN + LENGTH desborda 32 bits: el tope se deja 8 bytes abajo */
-    __pila_irq_tope = ORIGIN(OCRAM) + LENGTH(OCRAM) - 8;
-    __pila_svc_tope = __pila_irq_tope - PILA_IRQ;
+    /*
+     * El extremo exclusivo seria 0x100000000 y no cabe en el SP de 32 bits.
+     * Se usa 0xFFFFFFF8 para conservar además la alineación AAPCS de 8 bytes.
+     */
+    __ocram_inicio = ORIGIN(OCRAM);
+    __ocram_tamano = LENGTH(OCRAM);
+    __ocram_tope = ORIGIN(OCRAM) + LENGTH(OCRAM) - RESERVA_TOPE;
+    __imagen_inicio = ADDR(.text);
+    __imagen_fin = __bss_end;
+
+    __pila_irq_tope = __ocram_tope;
+    __pila_irq_fondo = __pila_irq_tope - PILA_IRQ;
+    __pila_svc_tope = __pila_irq_fondo;
     __pila_svc_fondo = __pila_svc_tope - PILA_SVC;
 
+    __pilas_tamano = PILA_IRQ + PILA_SVC;
+    __reserva_tope_tamano = RESERVA_TOPE;
+    __margen_ocram_minimo = MARGEN_OCRAM;
+    __ocram_libre = __pila_svc_fondo - __imagen_fin;
+    __ocram_usada = LENGTH(OCRAM) - __ocram_libre;
+
     ASSERT(__bss_end <= __pila_svc_fondo, "El programa no cabe en la OCRAM junto con las pilas")
+    ASSERT(__ocram_libre >= MARGEN_OCRAM, "Margen de seguridad OCRAM menor a 8 KiB")
+    ASSERT((__pila_irq_tope & 7) == 0, "La pila IRQ no esta alineada a 8 bytes")
+    ASSERT((__pila_svc_tope & 7) == 0, "La pila SVC no esta alineada a 8 bytes")
 }

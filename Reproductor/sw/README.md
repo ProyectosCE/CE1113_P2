@@ -8,7 +8,7 @@ Acceso directo a registros, sin HAL. Todas las direcciones están en `include/hw
 Desde `Reproductor/`, con la FPGA ya programada (`make prog`):
 
 ```bash
-make sw          # compila sw/build/reproductor.elf (muestra el tamaño)
+make sw          # genera reproductor.elf y reproductor.bin; valida OCRAM y carga
 make gdbserver   # terminal 1: gdb-server del Cortex-A9 (se queda corriendo)
 make consola     # terminal 2: consola JTAG UART
 make load        # terminal 3: carga el programa y lo deja corriendo
@@ -108,7 +108,24 @@ Al cargar por JTAG no corre ningún preloader, así que el firmware hace lo que 
 
 ## Memoria
 
-Con `make sw` se imprime el tamaño; el detalle por símbolo queda en `build/reproductor.map`.
-El código, los datos y las pilas (IRQ 1 KB, SVC 2 KB) deben caber en los 64 KB de la OCRAM; el
-linker falla con un mensaje si no caben. Los buffers de lectura de la SD (bloques de 512 bytes)
-y de audio deben dimensionarse con eso en mente.
+Con `make sw` se imprime el tamaño de las secciones y un reporte que incluye BSS, pilas y las
+reservas que no aparecen en el tamaño del archivo binario. El detalle por símbolo queda en
+`build/reproductor.map`.
+
+El código y los datos crecen desde `0xFFFF0000`; las pilas IRQ (1 KB) y SVC (2 KB) crecen desde
+el extremo superior de los 64 KB de OCRAM. El linker aplica dos protecciones:
+
+1. nunca permite que la imagen y las pilas se solapen;
+2. exige conservar al menos 8 KB libres entre BSS y las pilas.
+
+El segundo límite avisa con anticipación cuándo revisar buffers o evaluar la migración a DDR3.
+Puede verificarse sin afectar el firmware normal con:
+
+```bash
+make test-ocram-guard
+```
+
+La prueba calcula sus tamaños desde el ELF actual y comprueba tres fronteras: acepta exactamente
+8 KB libres, rechaza el siguiente crecimiento alineado y rechaza por separado un solapamiento
+real con las pilas. Los buffers de lectura de SD y audio deben dimensionarse teniendo en cuenta
+el campo `crecimiento disponible` del reporte, no únicamente `arm-none-eabi-size`.
