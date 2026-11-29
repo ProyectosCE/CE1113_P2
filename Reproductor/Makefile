@@ -11,11 +11,13 @@ ifeq ($(filter $(BOARD),de10 de10-standard DE10-Standard),$(BOARD))
   PINS    := pines_de10_standard.qsf
   OUT     := output_de10
   SYS_DIR := reproductor_de10
+  PLACA   := DE10-Standard
 else
   DEVICE  := 5CSEMA5F31C6
   PINS    := pines_de1_soc.qsf
   OUT     := output_de1
   SYS_DIR := reproductor_de1
+  PLACA   := DE1-SoC
 endif
 
 ENV     := source $(S)/general/env.sh >/dev/null &&
@@ -29,6 +31,7 @@ info:
 	@echo "Dispositivo  : $(DEVICE)"
 	@echo "Pines        : $(PINS)"
 	@echo "Salida HW    : $(OUT)/"
+	@echo "Firmware     : PLACA_NOMBRE=\"$(PLACA)\""
 
 qsys:
 	$(ENV) qsys-edit $(SYS).qsys &
@@ -72,12 +75,20 @@ SW_SRCS  := $(wildcard $(SW)/arranque/*.S $(SW)/*.c $(SW)/drivers/*.c $(SW)/repr
 SW_HDRS  := $(wildcard $(SW)/include/*.h $(SW)/drivers/*.h $(SW)/reproductor/*.h)
 CFLAGS   := -mcpu=cortex-a9 -marm -mno-unaligned-access -O2 -g -std=c11 -ffreestanding -nostdlib \
             -ffunction-sections -fdata-sections -Wall -Wextra \
-            -I$(SW)/include -I$(SW)/drivers -I$(SW)/reproductor
+            -I$(SW)/include -I$(SW)/drivers -I$(SW)/reproductor \
+            -DPLACA_NOMBRE='"$(PLACA)"'
 LDFLAGS  := -T $(SW)/arranque/ocram.ld -Wl,--gc-sections -Wl,-Map=$(SW_BUILD)/reproductor.map
 LDLIBS   := -lgcc
 
+# placa.txt guarda la placa del último build: si cambia, el .elf se recompila (el nombre de la
+# placa va dentro del firmware). Solo se reescribe cuando cambia, así no recompila de más.
+PLACA_SW := $(SW_BUILD)/placa.txt
+$(PLACA_SW): FORCE
+	@mkdir -p $(SW_BUILD)
+	@echo '$(PLACA)' | cmp -s - $@ || echo '$(PLACA)' > $@
+
 sw: $(ELF)
-$(ELF): $(SW_SRCS) $(SW_HDRS) $(SW)/arranque/ocram.ld
+$(ELF): $(SW_SRCS) $(SW_HDRS) $(SW)/arranque/ocram.ld $(PLACA_SW)
 	@mkdir -p $(SW_BUILD)
 	$(CC) $(CFLAGS) $(LDFLAGS) $(SW_SRCS) $(LDLIBS) -o $@
 	@$(SIZE) $@
@@ -103,4 +114,5 @@ clean: clean-sw
 clean-all: clean-sw
 	rm -rf output_de1 output_de10 reproductor_de1 reproductor_de10 reproductor $(SYS).sopcinfo
 
-.PHONY: all info qsys gen hw prog run report sw gdbserver load debug consola clean-sw clean clean-all
+.PHONY: all info qsys gen hw prog run report sw gdbserver load debug consola clean-sw clean clean-all FORCE
+FORCE:
