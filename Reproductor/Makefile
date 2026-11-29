@@ -55,6 +55,7 @@ help:
 	@echo "Uso principal:"
 	@echo "  make hw    BOARD=de1-soc|de10-standard   Compilar FPGA"
 	@echo "  make run   BOARD=...                     Ejecutar por JTAG"
+	@echo "  make load  BOARD=...                     Programar FPGA y ejecutar por JTAG"
 	@echo "  make img   BOARD=...                     Crear imagen autónoma"
 	@echo "  make sd    BOARD=...                     Crear y grabar microSD (confirma antes)"
 	@echo "  make info  BOARD=...                     Mostrar rutas seleccionadas"
@@ -277,8 +278,8 @@ test-fat-music:
 gdbserver:
 	$(S)/hps/gdb-server.sh
 
-load: $(ELF)
-	BOARD=$(PLACA_ID) OUT=$(OUT) ./ejecutar_placa.sh --solo-sw
+load: $(OUT)/$(SYS).sof sw
+	BOARD=$(PLACA_ID) OUT=$(OUT) ./ejecutar_placa.sh
 
 debug: $(ELF)
 	$(GDB) -x $(SW)/cargar.gdb $(ELF)

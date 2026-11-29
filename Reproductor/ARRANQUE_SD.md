@@ -1,11 +1,10 @@
 # Arranque autónomo desde SD (Hitos 3 a 8)
 
 Este documento registra la cadena de arranque autónomo para la DE1-SoC y la
-DE10-Standard. La construcción y estructura de ambas imágenes están validadas.
-El reproductor continúa siendo bare metal: no hay Linux, kernel ni `rootfs`, y
-la aplicación permanece enlazada para la OCRAM en `0xFFFF0000`. El arranque en
-frío quedó validado físicamente en DE1; la variante DE10 usa sus artefactos
-específicos y aún requiere repetir esa validación física.
+DE10-Standard. El reproductor continúa siendo bare metal: no hay Linux, kernel
+ni `rootfs`, y la aplicación permanece enlazada para la OCRAM en `0xFFFF0000`.
+El arranque en frío se validó físicamente en DE1 con el layout anterior; el
+layout actualizado de particiones debe volver a probarse en hardware.
 
 ## Cadena resultante
 
@@ -229,13 +228,18 @@ ISSI DDR3 PDF   1945a48f168c40a16f0ca29bc4bc5df88223f4a8e2d3cad6f38bc970e007da32
 | Partición | Número MBR | Inicio | Tamaño | Tipo/etiqueta |
 |---|---:|---:|---:|---|
 | LOADER | 3 | sector 2048 (1 MiB) | 4 MiB | `0xA2` |
-| SYSTEM | 1 | sector 10240 (5 MiB) | 256 MiB | FAT32 `SYSTEM` |
-| MUSIC | 2 | sector 534528 (261 MiB) | hasta 1 MiB antes del fin de la SD | FAT32 `MUSIC` |
+| SYSTEM | 1 | sector 131072 (64 MiB) | 256 MiB | FAT32 `SYSTEM` |
+| MUSIC | 2 | variable; al final del dispositivo | 1 GiB | FAT32 `MUSIC` |
 
-La imagen base del Hito 8 mide 518 MiB e incluye una MUSIC inicial de 256 MiB.
-El script verifica geometría, tamaño del `.sfp`,
-las cuatro firmas SPL antes y después de escribir, la tabla MBR y el contenido
-FAT. También genera `MANIFEST.TXT` con versiones, tamaños y hashes.
+La imagen base mide 1536 MiB; en ella MUSIC comienza en el sector 1046528
+(511 MiB), mide 1 GiB y termina 1 MiB antes del final. Al grabarla en una
+microSD mayor, el grabador reubica MUSIC para que conserve ese tamaño y quede
+al final físico del dispositivo. Quedan 59 MiB entre LOADER y SYSTEM y espacio
+libre entre SYSTEM y MUSIC para permitir ampliar esas particiones.
+
+El script verifica geometría, tamaño del `.sfp`, las cuatro firmas SPL antes y
+después de escribir, la tabla MBR y el contenido FAT. También genera
+`MANIFEST.TXT` con versiones, tamaños y hashes.
 
 Ejemplos para generar la imagen completa desde `Reproductor/`:
 
@@ -267,16 +271,27 @@ modifica ningún dispositivo.
 
 El grabador rechaza particiones, el disco que contiene `/`, dispositivos de
 solo lectura e imágenes que no caben. En la primera instalación escribe y
-verifica la imagen completa; después amplía P2 hasta 1 MiB antes del final y
-la formatea FAT32 `MUSIC`.
+verifica la imagen, coloca P2 `MUSIC` de 1 GiB al final de la tarjeta y deja
+sin asignar el espacio intermedio para futuras ampliaciones de P1/P3.
 
-En ejecuciones posteriores, si encuentra P2 FAT32 `MUSIC` con la geometría
-esperada, entra automáticamente en modo persistente: no escribe el MBR ni
-ningún sector de MUSIC. Actualiza únicamente los rangos de P3 `LOADER` y P1
-`SYSTEM`, verifica ambos por SHA-256 y comprueba que el primer MiB de MUSIC
-siga idéntico. Los WAV y demás datos del usuario se conservan. Una P2 presente
-pero inesperada cancela la operación; solo `--recreate-music` autoriza
-explícitamente borrarla y formatearla de nuevo.
+En ejecuciones posteriores, si encuentra P2 FAT32 `MUSIC` de 1 GiB al final y
+P1/P3 con los inicios esperados, entra en modo persistente: no escribe el MBR
+ni ningún sector de MUSIC. Actualiza únicamente el contenido base de P3
+`LOADER` y P1 `SYSTEM`, acepta que estas particiones sean mayores que sus
+tamaños iniciales y verifica ambos rangos por SHA-256. Los WAV y demás datos
+del usuario se conservan.
+
+Una tarjeta con el layout anterior u otra geometría no se migra
+automáticamente. Para instalar el nuevo layout hay que autorizar explícitamente
+el borrado y recreación de la tarjeta:
+
+```bash
+make sd BOARD=de1-soc SD_ARGS='--recreate-music'
+```
+
+Esto borra el contenido previo, incluida `MUSIC`; copie de nuevo los WAV
+después de la instalación. Una P2 inesperada nunca se sobrescribe sin esa
+opción.
 
 Los dispositivos con transporte `mmc` se aceptan
 aunque reporten `RM=0`, como ocurre con el lector interno de la máquina de

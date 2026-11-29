@@ -153,14 +153,15 @@ el artefacto real y `fpga load` utiliza `${filesize}` obtenido por `fatload`.
 ## Software del ARM
 
 ```bash
-make prog        # JTAG: programa primero la FPGA para usar consola/perifericos
+make prog        # JTAG: programa solo la FPGA
 make sw          # genera y verifica reproductor.elf y reproductor.bin para la placa activa
 make gdbserver   # terminal 1 (se queda corriendo)
 make consola     # terminal 2
-make load        # terminal 3: carga y ejecuta (o make debug para abrir gdb en main)
+make load        # programa FPGA, carga el firmware por JTAG y ejecuta
 ```
 
-`make run` ejecuta `make prog` y `make load`. `make consola` solo funciona con
+`make run` y `make load` programan la FPGA y cargan el firmware; son equivalentes para la
+ejecucion normal por JTAG. `make consola` solo funciona con
 la FPGA programada porque la JTAG UART es un periférico de ella. El flujo
 autónomo desde SD no necesita JTAG: U-Boot programa el RBF y lanza
 `reproductor.bin` automáticamente.
