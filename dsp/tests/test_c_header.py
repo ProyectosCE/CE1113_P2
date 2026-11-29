@@ -1,0 +1,51 @@
+"""Pruebas de la tabla de coeficientes del firmware (coeficientes_dsp.h).
+
+Revisan que el encabezado del repositorio esté al día con el modelo, que sus
+valores sean los mismos de los vectores de 44,1 kHz con los que se verificó
+el hardware y que todos quepan en los 18 bits de COEF_DATA.
+
+Uso:
+    pytest dsp -v
+"""
+
+import re
+
+import pytest
+
+from filter_config import FILTER_NAMES
+from fixed_coefficients import COEF_BITS
+from fixed_point import fits, from_hex, to_unsigned
+from generate_c_header import FIRMWARE_FS, HEADER_PATH, NUM_COEF, header_text
+from generate_vectors import VECTORS_DIR
+
+
+def table_values() -> list[list[int]]:
+    """Lee los enteros de la tabla tal como están escritos en el archivo."""
+    text = HEADER_PATH.read_text()
+    body = text.split("= {", 1)[1].split("};", 1)[0]
+    body = re.sub(r"/\*.*?\*/", "", body, flags=re.DOTALL)   # sin comentarios
+    values = [int(v) for v in re.findall(r"-?\d+", body)]
+    assert len(values) == len(FILTER_NAMES) * NUM_COEF
+    return [values[i:i + NUM_COEF] for i in range(0, len(values), NUM_COEF)]
+
+
+def test_encabezado_al_dia():
+    assert HEADER_PATH.read_text() == header_text(), (
+        "coeficientes_dsp.h no coincide con el modelo: correr "
+        "python dsp/model/generate_c_header.py")
+
+
+@pytest.mark.parametrize("index, name", list(enumerate(FILTER_NAMES)))
+def test_tabla_igual_a_los_vectores(index, name):
+    lines = (VECTORS_DIR / str(FIRMWARE_FS) / name / "coefs.hex").read_text().splitlines()
+    expected = [from_hex(line, COEF_BITS) for line in lines]
+    assert table_values()[index] == expected
+
+
+@pytest.mark.parametrize("index, name", list(enumerate(FILTER_NAMES)))
+def test_bits_que_recibe_el_hardware(index, name):
+    # El driver escribe el entero en 32 bits y el hardware toma los bits 17:0
+    lines = (VECTORS_DIR / str(FIRMWARE_FS) / name / "coefs.hex").read_text().splitlines()
+    for value, line in zip(table_values()[index], lines):
+        assert fits(value, COEF_BITS)
+        assert to_unsigned(value, 32) & ((1 << COEF_BITS) - 1) == int(line, 16)
