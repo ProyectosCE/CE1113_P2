@@ -66,7 +66,7 @@ señales internas van en minúsculas y son las mismas que tendrá
 | Arquitectura de la MAC | secuencial, un solo multiplicador | una muestra usa 50 de los 1133 ciclos que hay en un periodo de muestreo a 44,1 kHz (50 MHz / 44 100); 40 multiplicadores en paralelo gastarían 40 bloques DSP sin necesidad |
 | Número de etapas | 8 en un solo módulo (Fase 8) | el ecualizador de 5 bandas va después del filtro de SW[1:0]; ampliar el mismo módulo reutiliza la MAC y la FSM, en vez de una segunda instancia con su propio multiplicador y su propio driver |
 | Margen entre etapas | 2 bits (entrada `<<6`, salida redondeada 6 bits) | un filtro que solo atenúa puede dar picos de hasta 2 veces la entrada; sin margen las etapas intermedias saturaban con audio fuerte. No cambia ningún ancho ([modelo-punto-fijo.md](modelo-punto-fijo.md), sección 6) |
-| Multiplicar y acumular | en el mismo ciclo, sin pipeline | la síntesis lo confirma: el camino más lento (multiplexor, multiplicador y sumador) tarda 12,4 ns de los 20 ns, con 7,27 ns de margen ([sintesis-modulo.md](sintesis-modulo.md)) |
+| Multiplicar y acumular | en el mismo ciclo, sin pipeline | la síntesis lo confirma: el camino más lento (multiplexor, multiplicador y sumador) tarda 13,5 ns (DE1-SoC) y 13,7 ns (DE10-Standard) de los 20 ns con 8 etapas, con más de 5,6 ns de margen ([sintesis-modulo.md](sintesis-modulo.md)) |
 | Control | FSM de 4 estados (`REPOSO`, `MAC`, `CIERRE_ETAPA`, `SALIDA`) | sección 9 |
 | Estado del filtro | registros (flip-flops), separado por etapa y por canal | unos 1780 bits; una RAM interna agregaría latencia sin ganancia; separado por etapa refleja el modelo uno a uno |
 | Canal | bit `CTRL.CANAL`, capturado al escribir `DATA_IN` | se mantiene el registro del esqueleto; el tiempo sobra para una escritura extra por muestra |
@@ -426,20 +426,22 @@ su estado y de los contadores.
 
 ### 8.4 Recursos
 
-Estimación para 8 etapas, hecha antes del RTL a partir de la síntesis de la
-versión de 3 etapas ([sintesis-modulo.md](sintesis-modulo.md)):
+La estimación para 8 etapas se hizo antes del RTL a partir de la síntesis de
+la versión de 3 etapas; la columna Quartus es el resultado de la síntesis del
+sistema completo en la DE1-SoC ([sintesis-modulo.md](sintesis-modulo.md)).
 
-| Recurso | 3 etapas (Quartus) | 8 etapas (estimación) | Detalle de la estimación |
-|---|---|---|---|
-| Bloques DSP | 1 | 1 | el mismo multiplicador 24 × 18 en modo 27 × 27 |
-| Flip-flops del estado | — | 1 776 | 2 canales × 8 etapas × (4 × 24 + 15) |
-| Flip-flops de coeficientes | — | 720 | 40 × 18 |
-| Otros flip-flops | — | ~150 | `acc`, `x`, registros del ARM, contadores y FSM |
-| Flip-flops en total | 1 103 | ~2 650 | Quartus no los separa por función |
-| ALMs | 586,2 | ~1 500 | sobre todo el multiplexor de operando, que pasa de 25 a 65 valores de 24 bits, y el de coeficiente, de 15 a 40 |
+| Recurso | 3 etapas (Quartus) | 8 etapas (estimación) | 8 etapas (Quartus) | Detalle de la estimación |
+|---|---|---|---|---|
+| Bloques DSP | 1 | 1 | 1 | el mismo multiplicador 24 × 18 en modo 27 × 27 |
+| Flip-flops del estado | — | 1 776 | — | 2 canales × 8 etapas × (4 × 24 + 15) |
+| Flip-flops de coeficientes | — | 720 | — | 40 × 18 |
+| Otros flip-flops | — | ~150 | — | `acc`, `x`, registros del ARM, contadores y FSM |
+| Flip-flops en total | 1 103 | ~2 650 | 2 717 | Quartus no los separa por función |
+| ALMs | 586,2 | ~1 500 | 1 277,7 | sobre todo el multiplexor de operando, que pasa de 25 a 65 valores de 24 bits, y el de coeficiente, de 15 a 40 |
 
-La Cyclone V de la DE1-SoC (5CSEMA5) tiene 32 070 ALMs y 87 bloques DSP: la
-estimación de 8 etapas es menos del 5 % de los ALMs y 1 bloque DSP.
+La Cyclone V de la DE1-SoC (5CSEMA5) tiene 32 070 ALMs y 87 bloques DSP: el
+módulo ocupa el 4,0 % de los ALMs y 1 bloque DSP. En la DE10-Standard
+(5CSXFC6) ocupa 1 289,4 ALMs (3,1 %).
 
 ---
 
