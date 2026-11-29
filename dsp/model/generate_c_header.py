@@ -1,10 +1,17 @@
 """Genera los encabezados de C de los filtros para el ARM.
 
-1. Reproductor/sw/reproductor/coeficientes_dsp.h: tabla con los coeficientes
-Q3.15 de 18 bits de los tres filtros a 44,1 kHz (la frecuencia fija del
-codec), tal como los calcula fixed_coefficients.py. Son los mismos valores
-de dsp/vectors/44100/<modo>/coefs.hex, pero como enteros con signo de C:
-el driver los escribe en COEF_DATA y el hardware toma los bits 17:0.
+1. Reproductor/sw/reproductor/coeficientes_dsp.h: tablas con los coeficientes
+Q3.15 de 18 bits a 44,1 kHz (la frecuencia fija del codec), tal como los
+calcula fixed_coefficients.py, como enteros con signo de C: el driver los
+escribe en COEF_DATA y el hardware toma los bits 17:0.
+   - coeficientes_dsp: las 8 etapas de cada filtro de SW[1:0] con el
+     ecualizador de 5 bandas apagado (los mismos valores de
+     dsp/vectors/44100/<modo>/coefs.hex).
+   - coeficientes_eq5: la etapa peaking de cada banda del ecualizador de
+     5 bandas, que el firmware pone en las etapas 3 a 7 si la banda está
+     encendida.
+   - coeficientes_identidad: la etapa identidad (banda apagada, o las
+     etapas 0 a 2 sin filtro de SW[1:0]).
 2. tests/hex-dsp/vectores_dsp.h: los vectores de 44,1 kHz (entrada y salida
    esperada de cada filtro) y si el modelo satura, para la prueba bit a bit
    de dsp_filter en la placa.
@@ -22,8 +29,24 @@ from pathlib import Path
 
 import numpy as np
 
-from filter_config import BANDPASS, EQUALIZER, FILTER_NAMES, HIGHPASS, NUM_STAGES
-from fixed_coefficients import FixedBiquad, build_fixed_filters
+from filter_config import (
+    BANDPASS,
+    EQ5,
+    EQ5_STAGES,
+    EQUALIZER,
+    FILTER_NAMES,
+    HIGHPASS,
+    HW_STAGES,
+    IDENTITY,
+    NUM_STAGES,
+)
+from fixed_coefficients import (
+    FixedBiquad,
+    build_fixed_chain,
+    build_fixed_eq5,
+    build_fixed_filters,
+    quantize_stage,
+)
 from fixed_model import SAMPLE_BITS, process_fixed
 from fixed_point import from_hex
 from generate_vectors import VECTORS_DIR
@@ -42,7 +65,8 @@ C_NAMES = {
     "equalizer": "ecualizador de 3 bandas",
 }
 
-NUM_COEF = NUM_STAGES * len(FixedBiquad._fields)   # 15
+COEF_PER_STAGE = len(FixedBiquad._fields)            # 5
+NUM_COEF = HW_STAGES * COEF_PER_STAGE                # 40
 
 
 def _description_lines() -> list[str]:
@@ -59,40 +83,73 @@ def _description_lines() -> list[str]:
     ]
 
 
+def _stage_line(stage, indent: str, comment: str) -> str:
+    values = ", ".join(f"{v:7d}" for v in stage)
+    return f"{indent}{values},   /* {comment} */"
+
+
 def header_text() -> str:
     """Texto completo de coeficientes_dsp.h."""
-    filters = build_fixed_filters(FIRMWARE_FS)
+    bands = EQ5["bands_hz"]
+    eq5 = build_fixed_eq5(FIRMWARE_FS, (True,) * EQ5_STAGES)
+    identity = quantize_stage(IDENTITY)[0]
     lines = [
         "/*",
-        " * Coeficientes de los filtros de dsp_filter a 44.1 kHz (Q3.15, 18 bits).",
+        " * Coeficientes de dsp_filter a 44.1 kHz (Q3.15, 18 bits).",
         " *",
         " * GENERADO por dsp/model/generate_c_header.py: no editar a mano. Si cambia un filtro en",
         " * dsp/model/filter_config.py, se vuelve a correr el script.",
         " *",
-        " * Una fila por filtro, en el orden de SW[1:0] - 1:",
+        f" * El hardware procesa {HW_STAGES} etapas: de 0 a {NUM_STAGES - 1}, el filtro de SW[1:0], "
+        f"y de {NUM_STAGES} a {HW_STAGES - 1}, el ecualizador",
+        " * de 5 bandas. Cada etapa son 5 coeficientes (b0 b1 b2 a1 a2), en el orden de COEF_IDX.",
+        " * Valor real = entero / 32768. El hardware toma los bits 17:0 de cada valor.",
+        " *",
+        " * coeficientes_dsp: una fila por filtro, en el orden de SW[1:0] - 1, con las 8 etapas y el",
+        " * ecualizador de 5 bandas apagado (etapas 3 a 7 identidad):",
         *_description_lines(),
         " *",
-        " * Cada fila tiene 3 etapas de 5 coeficientes (b0 b1 b2 a1 a2), en el orden de COEF_IDX.",
-        " * Valor real = entero / 32768. El hardware toma los bits 17:0 de cada valor.",
+        f" * coeficientes_eq5: la etapa de cada banda del ecualizador de 5 bandas (peaking, "
+        f"{EQ5['gain_db']:+.0f} dB,",
+        f" * Q {EQ5['q']:g}), en el orden de SW3 a SW7; la banda i va en la etapa {NUM_STAGES} + i.",
+        " *",
+        " * coeficientes_identidad: la etapa que deja pasar la señal (banda apagada, o etapas 0 a 2",
+        " * sin filtro de SW[1:0]).",
         " */",
         "#ifndef COEFICIENTES_DSP_H",
         "#define COEFICIENTES_DSP_H",
         "",
         "#include <stdint.h>",
         "",
-        f"#define DSP_COEF_FS         {FIRMWARE_FS}u",
-        f"#define DSP_COEF_FILTROS    {len(FILTER_NAMES)}u",
+        f"#define DSP_COEF_FS             {FIRMWARE_FS}u",
+        f"#define DSP_COEF_FILTROS        {len(FILTER_NAMES)}u",
+        f"#define DSP_COEF_ETAPAS         {HW_STAGES}u",
+        f"#define DSP_COEF_ETAPAS_FILTRO  {NUM_STAGES}u",
+        f"#define DSP_COEF_BANDAS         {EQ5_STAGES}u",
+        f"#define DSP_COEF_POR_ETAPA      {COEF_PER_STAGE}u",
         "",
-        f"static const int32_t coeficientes_dsp[DSP_COEF_FILTROS][{NUM_COEF}] = {{",
+        "static const int32_t coeficientes_dsp[DSP_COEF_FILTROS]"
+        "[DSP_COEF_ETAPAS * DSP_COEF_POR_ETAPA] = {",
     ]
     for index, name in enumerate(FILTER_NAMES):
         lines.append(f"    /* [{index}] {C_NAMES[name]} */")
         lines.append("    {")
-        for number, stage in enumerate(filters[name]):
-            values = ", ".join(f"{v:7d}" for v in stage)
-            lines.append(f"        {values},   /* etapa {number}: b0 b1 b2 a1 a2 */")
+        for number, stage in enumerate(build_fixed_chain(FIRMWARE_FS, name)):
+            lines.append(_stage_line(stage, "        ", f"etapa {number}: b0 b1 b2 a1 a2"))
         lines.append("    },")
     lines += [
+        "};",
+        "",
+        "static const int32_t coeficientes_eq5[DSP_COEF_BANDAS][DSP_COEF_POR_ETAPA] = {",
+    ]
+    for index, (f0, stage) in enumerate(zip(bands, eq5)):
+        values = ", ".join(f"{v:7d}" for v in stage)
+        lines.append(f"    {{ {values} }},   /* [{index}] {f0:.0f} Hz (SW{index + 3}) */")
+    lines += [
+        "};",
+        "",
+        "static const int32_t coeficientes_identidad[DSP_COEF_POR_ETAPA] = {",
+        _stage_line(identity, "    ", "b0 = 1.0: y = x"),
         "};",
         "",
         "#endif",
