@@ -37,8 +37,8 @@
 #define BARRA_ANCHO 58
 #define VOL_COL     11
 #define VOL_ANCHO   30
-#define EQ5_COL     42          /* columna del ecualizador de 5 bandas */
-#define EQ5_ANCHO   7           /* columnas por banda */
+#define EQ5_COL     40          /* columna del ecualizador de 5 bandas */
+#define EQ5_ANCHO   8           /* columnas por banda: nombre de hasta 7 ("1,5 kHz") y un espacio */
 
 static int activa;
 static uint32_t cambios_vistos, segundos_vistos, volumen_visto;
