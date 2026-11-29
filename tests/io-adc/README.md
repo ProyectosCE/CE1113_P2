@@ -29,7 +29,11 @@ entrada de IRQ hacia `irq_handler()`. El GIC se configura en `main.c` (distribui
 ```
 
 Ubique `ADC_IN0` y GND en la figura del conector del ADC del manual de Terasic, y el pin de 3.3 V
-en la figura de los GPIO (en el estándar de Terasic de 40 pines, el 29 es 3.3 V y el 30 es GND;
+en la figura de los GPIO. En el conector del ADC (2×5) guíese por el **pad cuadrado**: es el pin 1,
+**VCC5 (5 V)**; `ADC_IN0` (pin 2) está a su lado en la misma fila y GND (pin 10) en la esquina
+opuesta. Según cómo se mire la placa el conector parece invertido respecto a la figura, y es fácil
+confundir GND con VCC5 (en la DE10-Standard pasó: medir 1.65 V entre 3.3 V y "GND" delata que ese
+pin es VCC5). Para los GPIO (en el estándar de Terasic de 40 pines, el 29 es 3.3 V y el 30 es GND;
 **confírmelo** en el manual de su placa). Haga las conexiones con la placa **apagada**.
 
 Seguridad:
@@ -97,3 +101,18 @@ Notas:
   espacio (con un límite de tiempo, para no colgarse si no hay terminal).
 - Configuración que funcionó: `keys` en `f2h_irq0` número 1; ADC con *Board revision* para rev. F+
   (LTC2308) y puertos `adc_cs_n`/`adc_sclk`/`adc_din`/`adc_dout` en AJ4/AK2/AK4/AK3.
+
+### DE10-Standard
+
+Prueba hecha el 2026-11-28 en la DE10-Standard, con el sistema compilado para esa placa
+(`make hw BOARD=de10`) y un potenciómetro de 5 kΩ entre GND y 3.3 V (pin 29 del GPIO).
+
+| Entrada | Resultado |
+|---|---|
+| SW[9:0] → LEDR[9:0] | Cada switch enciende su LED y cada cambio se imprime |
+| KEY[3:0] por IRQ (GIC ID 73) | Una línea por pulsación y el contador sube de uno en uno |
+| ADC canal 0 | De **0** en un extremo a **3307** en el otro; en reposo varía 0–4 cuentas |
+
+El IP del ADC queda configurado como *DE1-SoC* rev. F+ y funciona igual en la DE10-Standard (las dos
+usan el LTC2308). Puertos del ADC en Y21/W24/W22/V23 (`pines_de10_standard.qsf`), como en el
+manual de Terasic.

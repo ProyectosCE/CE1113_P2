@@ -7,12 +7,15 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 S="$DIR/../scripts"
 source "$S/general/env.sh" >/dev/null
 
-# Leer placa activa desde .board.mk (por defecto de1-soc)
-BOARD="de1-soc"
-OUT="output_de1"
-if [ -f "$DIR/.board.mk" ]; then
-    BOARD=$(awk -F':= *' '/^BOARD/{print $2}' "$DIR/.board.mk")
-    OUT=$(awk -F':= *' '/^OUT/{print $2}' "$DIR/.board.mk")
+# Placa: la que pasa el Makefile (make run/load, con BOARD=... o .board.mk); si el script se
+# corre directo, la de .board.mk (seleccionar_placa.sh) o, si no existe, la DE1-SoC.
+if [ -z "${BOARD:-}" ] || [ -z "${OUT:-}" ]; then
+    BOARD="de1-soc"
+    OUT="output_de1"
+    if [ -f "$DIR/.board.mk" ]; then
+        BOARD=$(awk -F':= *' '/^BOARD/{print $2}' "$DIR/.board.mk")
+        OUT=$(awk -F':= *' '/^OUT/{print $2}' "$DIR/.board.mk")
+    fi
 fi
 
 SOF="$DIR/$OUT/reproductor.sof"
@@ -41,7 +44,13 @@ if [ "$DO_HW" -eq 1 ]; then
 fi
 
 if [ "$DO_SW" -eq 0 ]; then
+    echo ">> Listo: FPGA programada en $BOARD."
     exit 0
+fi
+
+# Solo software: la FPGA ya debe estar programada (la consola y los periféricos están en ella)
+if [ "$DO_HW" -eq 0 ]; then
+    echo ">> Solo software: la FPGA debe estar programada con $OUT/reproductor.sof (make prog)."
 fi
 
 # 2. Verificar ELF y servidor GDB
@@ -102,6 +111,9 @@ echo ">> Cargando y ejecutando $(basename "$ELF") en Cortex-A9 (core 0)..."
     -ex "detach" \
     "$ELF"
 
-echo ">> Listo: software en ejecucion en $BOARD."
-
-echo ">> Listo: FPGA programada y software en ejecucion en $BOARD."
+if [ "$DO_HW" -eq 1 ]; then
+    echo ">> Listo: FPGA programada y software en ejecucion en $BOARD."
+else
+    echo ">> Listo: software en ejecucion en $BOARD."
+fi
+echo ">> La salida del programa se ve con 'make consola' (despues de programar la FPGA)."

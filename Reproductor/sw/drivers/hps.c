@@ -10,7 +10,8 @@
  * atender el audio a 44.1 kHz.
  *
  * hps_relojes() programa el PLL principal como lo hace el preloader de la DE1-SoC
- * (u-boot, board/terasic/de1-soc/qts/pll_config.h):
+ * (u-boot, board/terasic/de1-soc/qts/pll_config.h). Sirve igual en la DE10-Standard: las dos
+ * usan un oscilador de 25 MHz en el HPS y un Cyclone V grado -6:
  *
  *   VCO = 25 MHz * 64 = 1600 MHz
  *   mpu_clk  = VCO / 2  = 800 MHz        (procesador)
