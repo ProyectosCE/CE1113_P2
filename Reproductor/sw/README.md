@@ -52,7 +52,7 @@ sw/
 | Módulo | Función | Estado |
 |---|---|---|
 | `player` | Estados (detenido, reproduciendo, pausado), controles (`KEY0`: play/pausa, `KEY1`: stop, `KEY2`: anterior, `KEY3`: siguiente), abre el WAV de la canción actual y entrega sus muestras remuestreadas a 44.1 kHz (`player_muestra`), tiempo transcurrido y avance automático al terminar | Listo |
-| `filtros` | Selección con `SW[1:0]` (`00`: bypass, `01`: filtro 1, `10`: filtro 2, `11`: filtro 3) y procesamiento por muestra en `dsp_filter` | Bypass y `dsp_filter` conectados; falta cargar los coeficientes de cada filtro y procesar los dos canales |
+| `filtros` | Selección con `SW[1:0]` (`00`: bypass, `01`: pasa-altos 800 Hz, `10`: pasa-banda 300-3000 Hz, `11`: ecualizador 3 bandas): al cambiar carga los 15 coeficientes del filtro en `dsp_filter` (tabla `coeficientes_dsp.h`, generada desde el modelo) y procesa los dos canales; en bypass la muestra no pasa por el hardware. Mide el tiempo de cambio de filtro ([`docs/dsp/integracion-soc.md`](../../docs/dsp/integracion-soc.md)) | Listo |
 | `volumen` | Factor de ganancia a partir del ADC | Básico (lineal); pendiente curva logarítmica |
 | `ui` | HEX (MM:SS, canción), LEDs (filtro y estado), consola; llama a `pantalla` | Listo |
 | `pantalla` | VGA: título, artista, álbum, archivo y formato; canción N de M; estado; tiempo con barra; volumen; filtro activo; lista de canciones | Listo |
@@ -71,7 +71,7 @@ Sirve como prueba de humo de toda la base:
 | KEY0 | Play / pausa de la canción actual (o tono de prueba); el tiempo corre en HEX3–0 |
 | KEY1 | Stop: vuelve al inicio de la canción, silencio y tiempo a 00:00 |
 | KEY2 / KEY3 | Canción anterior / siguiente (de la SD o tonos de prueba), número en HEX5–4; la consola muestra título, artista, álbum y duración |
-| SW[1:0] | Filtro: 0 bypass, 1 pasa-altos, 2 pasa-banda, 3 ecualizador (todos en `dsp_filter`); se ve en LEDR[1:0]. Por ahora solo la posición 1 habilita `dsp_filter`, con los coeficientes de reset (identidad, paso directo); la carga de cada filtro queda para `filtros.c` |
+| SW[1:0] | Filtro: 0 bypass, 1 pasa-altos, 2 pasa-banda, 3 ecualizador (los tres en `dsp_filter`); se ve en LEDR[1:0] y en el VGA. La consola imprime una línea por cambio con el tiempo medido (95,8 ms con un switch a la vez; requisito < 100 ms) |
 | Potenciómetro | Volumen |
 | LEDR8 / LEDR9 | Reproduciendo / pausado |
 
