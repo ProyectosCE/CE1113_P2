@@ -52,25 +52,32 @@ scripts/hw/docker.sh <comando ...>     # cualquier comando, p. ej. verilator --v
 | 7 | Segundos = 61 | Satura en 59 y STATUS.FUERA_RANGO = 1; se limpia con un valor válido |
 | 8 | EN_TIEMPO = 0 | HEX3..HEX0 apagados, HEX5..HEX4 siguen mostrando la canción |
 
-## `dsp_filter` — `tb_dsp_filter.sv` (versión `0x02`)
+## `dsp_filter` — `tb_dsp_filter.sv` (versión `0x03`)
 
-Prueba con valores calculados a mano. Los bancos de coeficientes de prueba están al inicio
-del archivo.
+Prueba con valores calculados a mano. Los bancos de 40 coeficientes de prueba se arman al
+inicio del `initial` (identidad en todas las etapas y los cambios de cada caso).
 
 | # | Caso | Se verifica |
 |---|---|---|
-| 1 | Lectura de INFO | `0xD5F1020F`: ID, versión `0x02` y 15 coeficientes |
+| 1 | Lectura de INFO | `0xD5F10328`: ID, versión `0x03` y 40 coeficientes |
 | 2 | Tras el reset | LISTO = 0, OCUPADO = 0, SATURO = 0 |
-| 3 | Coeficientes de reset | Índices 0, 5 y 10 = `0x8000` (identidad), el resto 0; el índice 15 se lee como 0 |
-| 4 | Escritura y lectura de los 15 coeficientes | Se leen extendidos en signo desde el bit 17 (extremos `0x1FFFF` y `0x20000` incluidos) aunque se escriba basura en los bits 31:18; con índice 20 la escritura se ignora |
-| 5 | Identidad con EN = 1 | 0, 1, −1, 32767, −32768 y 1234 salen iguales tras las 3 etapas |
+| 3 | Coeficientes de reset | Índices 0, 5, …, 35 = `0x8000` (identidad), el resto 0; el índice 40 se lee como 0 |
+| 4 | Escritura y lectura de los 40 coeficientes | 40 valores distintos se leen extendidos en signo desde el bit 17 (extremos `0x1FFFF` y `0x20000` incluidos) aunque se escriba basura en los bits 31:18; con índices 40 y 63 la escritura se ignora |
+| 5 | Identidad con EN = 1 | 0, 1, −1, 32767, −32768 y 1234 salen iguales tras las 8 etapas |
 | 6 | Bypass (EN = 0) | La salida es igual a la entrada |
 | 7 | Promedio (`b0 = b1 = 0,5` en la etapa 0) | 1000 → 500 y luego 2000 → 1500 (ejemplo de la sección 9.5 de la especificación) |
 | 8 | Canales independientes | En el canal 1, 1000 → 500: no ve el historial del canal 0 |
 | 9 | LIMPIAR | En el canal 0, 1000 → 500 otra vez: el historial quedó en cero |
-| 10 | SATURO | Con `b0 ≈ 4`, 32767 satura la etapa 0: SATURO = 1 y la salida es 32767; escribir COEF_DATA lo borra |
-| 11 | DATA_IN con OCUPADO = 1 | La segunda de dos escrituras seguidas se descarta |
-| 12 | Lectura de CTRL | EN y CANAL se leen de vuelta; LIMPIAR se lee como 0 |
+| 10 | Promedio en la etapa 7 (índices 35 y 36) | 1000 → 500 y 2000 → 1500: la muestra recorre las 8 etapas y la última guarda su historial |
+| 11 | SATURO por la salida final | Con `b0 ≈ 4` en una etapa, el margen de 2 bits alcanza y la etapa no satura, pero 32767 y −32768 no caben al salir: salida 32767 y −32768, SATURO = 1; escribir COEF_DATA lo borra |
+| 12 | Ganancia 4 sin saturar | 1000 → 4000 y SATURO = 0 |
+| 13 | SATURO por una etapa | Con `b0 ≈ 4` en las etapas 0 y 1, la etapa 1 pasa de 4 veces la escala completa: salida 32767 y SATURO = 1 |
+| 14 | Bypass con extremos | 32767 y −32768 salen iguales y SATURO queda en 0 |
+| 15 | DATA_IN con OCUPADO = 1 | La segunda de dos escrituras seguidas se descarta |
+| 16 | Lectura de CTRL | EN y CANAL se leen de vuelta; LIMPIAR se lee como 0 |
+
+Los valores esperados de los casos 10 a 14 se revisaron también con el modelo
+(`dsp/model/fixed_model.py`).
 
 ## `dsp_filter` — cocotb (`tests/hw/cocotb/`)
 
