@@ -13,7 +13,7 @@ módulo, sobre un mismo núcleo biquad.
 | [`especificacion-modulo.md`](especificacion-modulo.md) | Especificación del módulo `dsp_filter`: registros, ruta de datos, FSM y diagramas de tiempo |
 | [`../../tests/hw/README.md`](../../tests/hw/README.md) | Verificación del RTL: prueba de humo en Questa y pruebas de cocotb contra el modelo, con casos, resultados y formas de onda |
 | [`sintesis-modulo.md`](sintesis-modulo.md) | Síntesis en Quartus: recursos del módulo, timing a 50 MHz, camino crítico y costo de tener los filtros en hardware |
-| [`integracion-soc.md`](integracion-soc.md) | Integración en el reproductor: selección con SW[1:0], coeficientes en el firmware, prueba bit a bit en la placa y tiempo de cambio de filtro |
+| [`integracion-soc.md`](integracion-soc.md) | Integración en el reproductor: selección con SW[1:0], ecualizador de 5 bandas con SW2-SW7, coeficientes en el firmware, prueba bit a bit en la placa y tiempo de cambio de filtro |
 
 | Carpeta | Contenido |
 |---|---|
