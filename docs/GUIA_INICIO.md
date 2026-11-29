@@ -58,13 +58,15 @@ Leer después de esta guía: [`docs/README.md`](README.md) (arquitectura y módu
 ## Paso 3 — Conectar la placa
 
 1. **Sacar la microSD** (mientras se trabaja cargando por JTAG).
-2. Cable USB al conector **USB-Blaster** (tipo B, junto a la alimentación), no al mini-USB.
+2. Cable USB al conector **USB-Blaster II** (tipo B, junto a la alimentación), no al USB pequeño
+   (*UART to USB*). Es igual en la DE1-SoC y en la DE10-Standard.
 3. Encender la placa y verificar:
    ```bash
    source scripts/general/env.sh
    jtagconfig
    ```
-   Debe mostrar `4BA00477 SOCVHPS` (el ARM) y `02D120DD 5CSE(BA5|MA5)` (la FPGA).
+   Debe mostrar `4BA00477 SOCVHPS` (el ARM) y la FPGA: `02D120DD 5CSE(BA5|MA5)` en la DE1-SoC o
+   `02D020DD 5CSEBA6(.|ES)/5CSEMA6/..` en la DE10-Standard.
    Si dice `No JTAG hardware available`: revisar el paso 2.4, desconectar y conectar el cable.
 
 ## Paso 4 — Compilar y programar el hardware
