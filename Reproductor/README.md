@@ -101,13 +101,30 @@ Synthesis*, luego **Tools > Tcl Scripts** -> `hps_sdram_p0_pin_assignments.tcl` 
 
 ## Artefactos para el arranque desde SD
 
-El firmware ARM es común a las dos placas, pero el bitstream siempre es específico del FPGA:
+El código ARM es común a las dos placas (el build inserta el nombre de la placa), pero el
+bitstream y el SPL/U-Boot siempre son específicos de la placa:
 
 ```bash
-make artifacts BOARD=de1-soc       # BIN común + RBF de DE1
-make artifacts BOARD=de10-standard # BIN común + RBF de DE10
+make artifacts BOARD=de1-soc       # BIN identificado como DE1 + RBF de DE1
+make artifacts BOARD=de10-standard # BIN identificado como DE10 + RBF de DE10
 make artifacts-all                 # genera y verifica las dos variantes
 ```
+
+El flujo autónomo completo también está expuesto desde este Makefile:
+
+```bash
+make img BOARD=de1-soc             # genera ../build/sd-reproductor-de1-soc.img
+make img BOARD=de10-standard       # genera ../build/sd-reproductor-de10-standard.img
+make sd  BOARD=de10-standard       # genera y luego pide confirmar la microSD antes de escribir
+```
+
+`make img` compila/verifica firmware, RBF y el U-Boot correcto (`socfpga_de1_soc_defconfig` o
+`socfpga_de10_standard_defconfig`), crea `boot.scr` y valida la imagen. Requiere el árbol U-Boot
+v2025.01 en `~/src/u-boot`; se puede cambiar con `UBOOT_SRC=/ruta/u-boot`. Los builds externos
+quedan separados en `~/build/uboot-de1soc` y `~/build/uboot-de10-standard`.
+
+`make sd` es deliberadamente interactivo: muestra el disco completo y exige escribir su ruta
+exacta antes de modificarlo. En una actualización conserva la partición `MUSIC`.
 
 | Artefacto | Uso |
 |---|---|
@@ -115,6 +132,7 @@ make artifacts-all                 # genera y verifica las dos variantes
 | `sw/build/reproductor.bin` | Imagen bare metal que U-Boot cargará en `0xFFFF0000` |
 | `output_de1/reproductor.rbf` | Configuración FPGA de la DE1-SoC |
 | `output_de10/reproductor.rbf` | Configuración FPGA de la DE10-Standard |
+| `../build/sd-reproductor-<placa>.img` | Imagen MBR con loader, `SYSTEM` y `MUSIC` |
 
 El BIN contiene únicamente las secciones cargables; `start.S` limpia BSS al arrancar. El build
 verifica punto de entrada, rango de carga, tamaño y vector inicial. El consumo completo de OCRAM

@@ -28,8 +28,8 @@ Todos los scripts viven en `scripts/` (los ejemplos solo tienen Makefiles), por 
 
 | Script | Funcion |
 |---|---|
-| `crear_imagen_sd.sh` | Sin argumentos compila los artefactos DE1 y genera/valida `build/sd-reproductor-hito8.img` con A2, SYSTEM y MUSIC; nunca escribe `/dev/*` |
-| `grabar_imagen_sd.sh` | Primera instalación: crea P2 `MUSIC`; actualizaciones: escribe solo LOADER/SYSTEM y preserva íntegramente MUSIC |
+| `crear_imagen_sd.sh` | Con `--board de1-soc` o `de10-standard`, genera/valida `build/sd-reproductor-<placa>.img` con el loader y RBF correctos, A2, SYSTEM y MUSIC; nunca escribe `/dev/*` |
+| `grabar_imagen_sd.sh` | Selecciona la imagen por `--board`; en la primera instalación crea P2 `MUSIC` y en actualizaciones escribe solo LOADER/SYSTEM, preservando íntegramente MUSIC |
 | `gdb-server.sh` | Arranca el gdb-server de Ashling (incluido en Quartus) para el Cortex-A9, puerto 3334 |
 
 **`scripts/hw/`** (verificación del hardware propio)

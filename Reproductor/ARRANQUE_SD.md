@@ -1,8 +1,11 @@
-# Arranque autónomo desde SD (Hitos 3 a 7)
+# Arranque autónomo desde SD (Hitos 3 a 8)
 
-Este documento registra la cadena de arranque autónomo implementada para la
-DE1-SoC. El reproductor continúa siendo bare metal: no hay Linux, kernel ni
-`rootfs`, y la aplicación permanece enlazada para la OCRAM en `0xFFFF0000`.
+Este documento registra la cadena de arranque autónomo para la DE1-SoC y la
+DE10-Standard. La construcción y estructura de ambas imágenes están validadas.
+El reproductor continúa siendo bare metal: no hay Linux, kernel ni `rootfs`, y
+la aplicación permanece enlazada para la OCRAM en `0xFFFF0000`. El arranque en
+frío quedó validado físicamente en DE1; la variante DE10 usa sus artefactos
+específicos y aún requiere repetir esa validación física.
 
 ## Cadena resultante
 
@@ -12,20 +15,25 @@ Boot ROM -> SPL en A2 -> U-Boot en DDR3 -> boot.scr en SYSTEM
          -> reproductor.bin en OCRAM -> _start -> main()
 ```
 
-La UART de la DE1-SoC usa 115200, 8N1 y sin control de flujo. El puerto del
-equipo de prueba fue `/dev/ttyUSB0`.
+La UART usa 115200, 8N1 y sin control de flujo. El puerto del equipo de prueba
+con la DE1-SoC fue `/dev/ttyUSB0`.
 
 ## Hito 3: SPL y U-Boot moderno
 
 Se fijó U-Boot **v2025.01**, commit
-`6d41f0a39d6423c8e57e92ebbe9f8c0333a63f72`, usando
-`socfpga_de1_soc_defconfig` y un build fuera del repositorio:
+`6d41f0a39d6423c8e57e92ebbe9f8c0333a63f72`. Cada placa usa su propio
+`defconfig`, QTS y directorio de build:
+
+| Placa | Defconfig | Build externo |
+|---|---|---|
+| DE1-SoC | `socfpga_de1_soc_defconfig` | `~/build/uboot-de1soc` |
+| DE10-Standard | `socfpga_de10_standard_defconfig` | `~/build/uboot-de10-standard` |
+
+El Makefile configura y compila la variante elegida:
 
 ```bash
-git clone --branch v2025.01 --depth 1 \
-  https://source.denx.de/u-boot/u-boot.git ~/src/u-boot
-make -C ~/src/u-boot O=~/build/uboot-de1soc \
-  CROSS_COMPILE=arm-none-eabi- socfpga_de1_soc_defconfig
+make uboot BOARD=de1-soc
+make uboot BOARD=de10-standard
 ```
 
 Cambios de configuración necesarios respecto al `defconfig`:
@@ -34,6 +42,8 @@ Cambios de configuración necesarios respecto al `defconfig`:
   `0x200` dentro de A2, cuya base es `0x800`.
 - `CONFIG_BOOTCOMMAND` carga y ejecuta `boot.scr` desde `mmc 0:1`.
 - `CONFIG_BOOTDELAY=2` se conserva para permitir diagnóstico por UART.
+- EFI y `mkeficapsule` se deshabilitan: este flujo no usa UEFI y así no añade
+  una dependencia innecesaria de GnuTLS al build de DE10.
 
 Configuración relevante comprobada en el build:
 
@@ -43,8 +53,9 @@ CONFIG_SYS_MMCSD_RAW_MODE_U_BOOT_SECTOR=0xa00
 CONFIG_BOOTCOMMAND="mmc dev 0; if fatload mmc 0:1 ${scriptaddr} boot.scr; then source ${scriptaddr}; else echo ERROR FATAL: No se encontro boot.scr en mmc 0:1; fi"
 ```
 
-El handoff actual de DE1 y DE10 es idéntico para DDR3, reloj y periféricos HPS.
-Su DDR3 coincide con la configuración QTS de DE1-SoC incluida en U-Boot:
+Los QTS upstream de DE1 y DE10 no son intercambiables: difieren en DDR3,
+PLL, pinmux e IOCSR. Por eso una imagen DE10 no reutiliza el SPL de DE1. En la
+DE1, la DDR3 coincide con la configuración QTS incluida en U-Boot:
 400 MHz, bus de 32 bits, 15 bits de fila, 10 de columna, 8 bancos, una fila de
 chips, CL=7, tRCD=6, tRP=6, tRAS=15, tRFC=120 y tREFI=3120. Esto corresponde a
 dos ISSI IS43TR16256A de 256M x 16 (1 GiB total). La prueba física confirmó
@@ -100,19 +111,19 @@ recomendaciones y por eso no aparece en esos dos comandos de instalación.
 ### Fuentes y archivos externos usados
 
 Ninguna dependencia externa se copia dentro de este repositorio. El inventario
-usado para los Hitos 0 a 7 es el siguiente:
+usado para los Hitos 0 a 8 es el siguiente:
 
 | Recurso externo | Origen/versión fijada | ¿Es necesario? | Uso y destino local |
 |---|---|---|---|
 | Código fuente U-Boot | Repositorio oficial `https://source.denx.de/u-boot/u-boot.git`, tag `v2025.01`, commit `6d41f0a39d6423c8e57e92ebbe9f8c0333a63f72` | Sí, para reconstruir el loader; no para arrancar una SD ya preparada | Clonado fuera del proyecto, por convenio en `~/src/u-boot`. |
-| Build de U-Boot | Generado desde el commit anterior con `socfpga_de1_soc_defconfig` | Sí, para crear la imagen SD | Directorio generado `~/build/uboot-de1soc`; aporta SPL, `u-boot.img`, `u-boot-with-spl.sfp` y `tools/mkimage`. |
+| Builds de U-Boot | Generados desde el commit anterior con el `defconfig` de cada placa | Sí, para crear la imagen SD | `~/build/uboot-de1soc` y `~/build/uboot-de10-standard`; aportan SPL, `u-boot.img`, `u-boot-with-spl.sfp` y `tools/mkimage`. |
 | Quartus Prime Lite + University Program | Quartus Prime Lite `25.1std` | Sí, para regenerar SOF/RBF; no durante el arranque autónomo | Instalación externa, actualmente `~/altera_lite/25.1std`; aporta `quartus_cpf`, síntesis y los IP de audio/VGA/ADC. |
 | Toolchain ARM GNU | Paquetes Ubuntu `gcc-arm-none-eabi` y `binutils-arm-none-eabi` | Sí, para compilar el firmware y U-Boot | Instalación del sistema; no se versionan binarios del compilador. |
 | Herramientas Ubuntu del build | Los diez paquetes enumerados arriba, además de `make` y `git` | Sí según la fase | Instalación del sistema mediante APT. |
 | Consola y depuración | `picocom`, `gdb-multiarch`, `xxd` | `picocom` para observar UART; las otras dos para diagnóstico/verificación | Instalación del sistema. No intervienen en el arranque autónomo una vez preparada la SD. |
 | Imagen de referencia Terasic | `DE1_SoC_SD.zip` / `DE1_SoC_SD.img` del System CD | No para construir ni arrancar la versión final | Se inspeccionó únicamente para conocer el esquema MBR/A2. Sus binarios U-Boot 2013 no se reutilizan. |
 | System CD y datasheet ISSI | DE1-SoC v5.1.3 HW rev. F/G; `43TR16256A-85120AL(ISSI).pdf` | Solo para validación | Se usó para contrastar geometría y tiempos DDR3. No se copia a la SD. |
-| System CD DE10-Standard | DE10-Standard v1.4.0 | Solo para la placa de regresión | Referencias de placa, pines y DDR3; no forma parte del arranque DE1. |
+| System CD DE10-Standard | DE10-Standard v1.4.0 | Solo como referencia | Referencias de placa, pines y DDR3; no se copia a la imagen. |
 
 Los PDF de conversaciones usados para recuperar decisiones no son dependencias
 del build. Tampoco lo son Linux, Yocto, `rootfs`, el preloader antiguo de SoC
@@ -162,6 +173,11 @@ fork local de U-Boot, pero conserva la desviación documentada de PLL/pinmux.
 
 Configurar el build externo:
 
+El flujo recomendado es `make uboot BOARD=<placa>`. La secuencia manual que
+sigue muestra DE1; para DE10 se sustituyen el directorio por
+`~/build/uboot-de10-standard` y el defconfig por
+`socfpga_de10_standard_defconfig`:
+
 ```bash
 make -C ~/src/u-boot O=~/build/uboot-de1soc \
   ARCH=arm CROSS_COMPILE=arm-none-eabi- socfpga_de1_soc_defconfig
@@ -172,6 +188,8 @@ make -C ~/src/u-boot O=~/build/uboot-de1soc \
   --enable SYS_MMCSD_RAW_MODE_U_BOOT_USE_SECTOR \
   --disable SYS_MMCSD_RAW_MODE_U_BOOT_USE_PARTITION \
   --disable SYS_MMCSD_RAW_MODE_U_BOOT_USE_PARTITION_TYPE \
+  --disable EFI_LOADER \
+  --disable TOOLS_MKEFICAPSULE \
   --set-val SYS_MMCSD_RAW_MODE_U_BOOT_SECTOR 0xa00 \
   --set-val BOOTDELAY 2
 
@@ -189,8 +207,8 @@ dos métodos.
 
 Después del build se deben comprobar tag, commit, árbol fuente limpio,
 configuración efectiva, tamaños, cuatro firmas `AS01` y SHA-256, tal como se
-registra en la sección anterior. `~/src/u-boot` y
-`~/build/uboot-de1soc` son reconstruibles y no se deben añadir a Git.
+registra en la sección anterior. `~/src/u-boot` y ambos directorios de build
+son reconstruibles y no se deben añadir a Git.
 
 #### Integridad de los insumos de referencia usados
 
@@ -219,16 +237,17 @@ El script verifica geometría, tamaño del `.sfp`,
 las cuatro firmas SPL antes y después de escribir, la tabla MBR y el contenido
 FAT. También genera `MANIFEST.TXT` con versiones, tamaños y hashes.
 
-Ejemplo para generar la imagen completa:
+Ejemplos para generar la imagen completa desde `Reproductor/`:
 
 ```bash
-../scripts/hps/crear_imagen_sd.sh
+make img BOARD=de1-soc
+make img BOARD=de10-standard
 ```
 
-Sin argumentos, el script ejecuta `make artifacts BOARD=de1-soc`, descubre las
-rutas desde su propia ubicación y genera
-`~/CE1113_P2/build/sd-reproductor-hito8.img`. Las opciones detalladas de
-`--help` quedan para builds U-Boot o rutas no estándar.
+Los resultados son `~/CE1113_P2/build/sd-reproductor-de1-soc.img` y
+`~/CE1113_P2/build/sd-reproductor-de10-standard.img`. El Makefile selecciona
+en conjunto el SPL/U-Boot, el RBF, el firmware y el manifiesto. Las opciones
+detalladas de `crear_imagen_sd.sh --help` quedan para rutas no estándar.
 
 ### Grabar la imagen en una microSD
 
@@ -236,7 +255,8 @@ La generación y la escritura están separadas deliberadamente. El generador
 nunca acepta `/dev/*`. Para grabar, conecte la microSD y ejecute:
 
 ```bash
-../scripts/hps/grabar_imagen_sd.sh
+make sd BOARD=de1-soc
+make sd BOARD=de10-standard
 ```
 
 Si existe una sola unidad removible grabable, la selecciona como candidata; si
@@ -311,7 +331,7 @@ El RBF resultante midió 2 117 068 bytes (`0x204dcc`). U-Boot leyó ese tamaño,
 con el mismo MSEL `01010`. Las lecturas de `0xFF200000` (LEDs) y `0xFF200040`
 (switches) respondieron; en una prueba posterior los switches devolvieron
 `0x44`, confirmando el puente y el mapa de periféricos. El RBF de DE10 es otro
-artefacto y nunca debe copiarse a una imagen destinada a DE1.
+artefacto y nunca debe copiarse a una imagen destinada a la otra placa.
 
 El tamaño no queda escrito manualmente en `boot.cmd`: el generador de imagen
 inyecta el tamaño esperado del RBF real para detectar archivos equivocados, y
@@ -378,7 +398,7 @@ monta `SYSTEM` accidentalmente.
 La selección puede probarse sin placa:
 
 ```bash
-make test-fat-music IMAGE=~/CE1113_P2/build/sd-reproductor-hito8.img
+make test-fat-music IMAGE=~/CE1113_P2/build/sd-reproductor-de1-soc.img
 ```
 
 Esto cubre MUSIC frente a SYSTEM, orden lógico/físico diferente, etiqueta
