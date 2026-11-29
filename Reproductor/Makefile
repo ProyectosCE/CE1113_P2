@@ -55,7 +55,7 @@ prog: $(OUT)/$(SYS).sof
 	$(S)/general/program.sh $(OUT)/$(SYS).sof
 
 run: $(OUT)/$(SYS).sof sw
-	./ejecutar_placa.sh
+	BOARD=$(BOARD) OUT=$(OUT) ./ejecutar_placa.sh
 
 report:
 	@cat $$(ls $(OUT)/output_files/$(SYS).fit.summary $(OUT)/$(SYS).fit.summary 2>/dev/null | head -1)
@@ -86,7 +86,7 @@ gdbserver:
 	$(S)/hps/gdb-server.sh
 
 load: $(ELF)
-	./ejecutar_placa.sh --solo-sw
+	BOARD=$(BOARD) OUT=$(OUT) ./ejecutar_placa.sh --solo-sw
 
 debug: $(ELF)
 	$(GDB) -x $(SW)/cargar.gdb $(ELF)

@@ -7,12 +7,15 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 S="$DIR/../scripts"
 source "$S/general/env.sh" >/dev/null
 
-# Leer placa activa desde .board.mk (por defecto de1-soc)
-BOARD="de1-soc"
-OUT="output_de1"
-if [ -f "$DIR/.board.mk" ]; then
-    BOARD=$(awk -F':= *' '/^BOARD/{print $2}' "$DIR/.board.mk")
-    OUT=$(awk -F':= *' '/^OUT/{print $2}' "$DIR/.board.mk")
+# Placa: la que pasa el Makefile (make run/load, con BOARD=... o .board.mk); si el script se
+# corre directo, la de .board.mk (seleccionar_placa.sh) o, si no existe, la DE1-SoC.
+if [ -z "${BOARD:-}" ] || [ -z "${OUT:-}" ]; then
+    BOARD="de1-soc"
+    OUT="output_de1"
+    if [ -f "$DIR/.board.mk" ]; then
+        BOARD=$(awk -F':= *' '/^BOARD/{print $2}' "$DIR/.board.mk")
+        OUT=$(awk -F':= *' '/^OUT/{print $2}' "$DIR/.board.mk")
+    fi
 fi
 
 SOF="$DIR/$OUT/reproductor.sof"
