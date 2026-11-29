@@ -46,9 +46,12 @@ def test_encabezado_al_dia():
 
 @pytest.mark.parametrize("index, name", list(enumerate(FILTER_NAMES)))
 def test_tabla_igual_a_los_vectores(index, name):
+    # La tabla del firmware tiene las 3 etapas del filtro; los vectores, las 8
+    # del hardware (las 5 del EQ5 apagado son identidad)
     lines = (VECTORS_DIR / str(FIRMWARE_FS) / name / "coefs.hex").read_text().splitlines()
     expected = [from_hex(line, COEF_BITS) for line in lines]
-    assert table_values()[index] == expected
+    assert table_values()[index] == expected[:NUM_COEF]
+    assert expected[NUM_COEF:] == [1 << 15, 0, 0, 0, 0] * 5
 
 
 @pytest.mark.parametrize("index, name", list(enumerate(FILTER_NAMES)))
