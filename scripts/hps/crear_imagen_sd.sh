@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+REPO_ROOT=$(cd -- "$SCRIPT_DIR/../.." && pwd)
+PROJECT_DIR="$REPO_ROOT/Reproductor"
+UBOOT_BUILD=${UBOOT_BUILD:-"${HOME}/build/uboot-de1soc"}
+
 readonly SECTOR_SIZE=512
 readonly ALIGN_SECTORS=2048
 
@@ -31,31 +36,53 @@ readonly IMG_TOTAL_SECTORS=$((IMG_TOTAL_MIB * 1024 * 1024 / SECTOR_SIZE))  # 536
 readonly IMG_TOTAL_BYTES=$((IMG_TOTAL_SECTORS * SECTOR_SIZE))
 
 usage() {
-    echo "Uso: $0 --uboot-sfp <u-boot-with-spl.sfp> --out <salida.img> [--rbf <reproductor.rbf>] [--boot-cmd <boot.cmd>]"
-    exit 1
+    cat <<EOF
+Uso simple (recomendado):
+  $0
+
+Genera por defecto:
+  $REPO_ROOT/build/sd-reproductor-hito7.img
+
+Opciones avanzadas:
+  --uboot-sfp <archivo>  (por defecto: $UBOOT_BUILD/u-boot-with-spl.sfp)
+  --out <archivo.img>    (por defecto: $REPO_ROOT/build/sd-reproductor-hito7.img)
+  --rbf <archivo>        (por defecto: $PROJECT_DIR/output_de1/reproductor.rbf)
+  --bin <archivo>        (por defecto: $PROJECT_DIR/sw/build/reproductor.bin)
+  --boot-cmd <archivo>   (por defecto: $PROJECT_DIR/sw/arranque/boot.cmd)
+  --mkimage <programa>   (por defecto: $UBOOT_BUILD/tools/mkimage)
+  --uboot-commit <texto> Identidad para MANIFEST.TXT
+  --no-build             No ejecutar 'make artifacts BOARD=de1-soc'
+EOF
 }
 
-UBOOT_SFP=""
-OUT_IMG=""
-RBF_FILE=""
-BOOT_CMD=""
-MKIMAGE_BIN="${HOME}/build/uboot-de1soc/tools/mkimage"
+UBOOT_SFP="$UBOOT_BUILD/u-boot-with-spl.sfp"
+OUT_IMG="$REPO_ROOT/build/sd-reproductor-hito7.img"
+RBF_FILE="$PROJECT_DIR/output_de1/reproductor.rbf"
+BIN_FILE="$PROJECT_DIR/sw/build/reproductor.bin"
+BOOT_CMD="$PROJECT_DIR/sw/arranque/boot.cmd"
+MKIMAGE_BIN="$UBOOT_BUILD/tools/mkimage"
 UBOOT_COMMIT="v2025.01 (6d41f0a39d6423c8e57e92ebbe9f8c0333a63f72)"
+BUILD_ARTIFACTS=1
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --uboot-sfp)    UBOOT_SFP="$2"; shift 2 ;;
         --out)          OUT_IMG="$2"; shift 2 ;;
         --rbf)          RBF_FILE="$2"; shift 2 ;;
+        --bin)          BIN_FILE="$2"; shift 2 ;;
         --boot-cmd)     BOOT_CMD="$2"; shift 2 ;;
         --mkimage)      MKIMAGE_BIN="$2"; shift 2 ;;
         --uboot-commit) UBOOT_COMMIT="$2"; shift 2 ;;
-        -h|--help)      usage ;;
-        *)              echo "ERROR: Argumento desconocido: $1" >&2; usage ;;
+        --no-build)     BUILD_ARTIFACTS=0; shift ;;
+        -h|--help)      usage; exit 0 ;;
+        *)              echo "ERROR: Argumento desconocido: $1" >&2; usage >&2; exit 2 ;;
     esac
 done
 
-[[ -n "$UBOOT_SFP" && -n "$OUT_IMG" ]] || usage
+if (( BUILD_ARTIFACTS )); then
+    echo "==> [0/6] Generando/verificando BIN y RBF de DE1-SoC..."
+    make -C "$PROJECT_DIR" --no-print-directory artifacts BOARD=de1-soc
+fi
 
 case "$OUT_IMG" in
     /dev/*) echo "ERROR FATAL: Prohibido escribir sobre /dev/* ($OUT_IMG)." >&2; exit 1 ;;
@@ -64,6 +91,7 @@ esac
 [[ ! -e "$OUT_IMG" || -f "$OUT_IMG" ]] || { echo "ERROR: $OUT_IMG no es un archivo regular" >&2; exit 1; }
 [[ -f "$UBOOT_SFP" ]] || { echo "ERROR: No existe $UBOOT_SFP" >&2; exit 1; }
 [[ -z "$RBF_FILE" || -f "$RBF_FILE" ]] || { echo "ERROR: No existe $RBF_FILE" >&2; exit 1; }
+[[ -z "$BIN_FILE" || -f "$BIN_FILE" ]] || { echo "ERROR: No existe $BIN_FILE" >&2; exit 1; }
 if [[ -n "$BOOT_CMD" ]]; then
     [[ -f "$BOOT_CMD" ]] || { echo "ERROR: No existe $BOOT_CMD" >&2; exit 1; }
     [[ -x "$MKIMAGE_BIN" ]] || { echo "ERROR: No existe $MKIMAGE_BIN" >&2; exit 1; }
@@ -113,6 +141,8 @@ mkfs.vfat -F 32 -n "$SYSTEM_LABEL" -i "$SYSTEM_VOL_ID" -s 2 "$SYSTEM_PART_IMG" >
 
 SFP_SHA256=$(sha256sum "$UBOOT_SFP" | awk '{print $1}')
 MANIFEST_FILE="${TMP_DIR}/MANIFEST.TXT"
+RBF_HEX="0"
+BIN_HEX="0"
 
 {
     echo "PROYECTO=Reproductor Audio HPS/FPGA (DE1-SoC)"
@@ -131,10 +161,21 @@ MANIFEST_FILE="${TMP_DIR}/MANIFEST.TXT"
         echo "RBF_BYTES=${RBF_BYTES} (0x${RBF_HEX})"
         echo "RBF_SHA256=${RBF_SHA256}"
     fi
+    if [[ -n "$BIN_FILE" ]]; then
+        BIN_BYTES=$(stat -c '%s' "$BIN_FILE")
+        BIN_HEX=$(printf '%x' "$BIN_BYTES")
+        BIN_SHA256=$(sha256sum "$BIN_FILE" | awk '{print $1}')
+        echo "FW_BIN_FILE=reproductor.bin"
+        echo "FW_BIN_LOAD_ADDR=0xFFFF0000"
+        echo "FW_BIN_BYTES=${BIN_BYTES} (0x${BIN_HEX})"
+        echo "FW_BIN_SHA256=${BIN_SHA256}"
+    fi
     if [[ -n "$BOOT_CMD" ]]; then
-        BOOT_SCR="${TMP_DIR}/boot.scr"
         BOOT_CMD_RENDERED="${TMP_DIR}/boot.rendered.cmd"
-        sed "s/@RBF_EXPECTED_HEX@/${RBF_HEX:-0}/g" "$BOOT_CMD" > "$BOOT_CMD_RENDERED"
+        sed -e "s/@RBF_EXPECTED_HEX@/${RBF_HEX}/g" \
+            -e "s/@BIN_EXPECTED_HEX@/${BIN_HEX}/g" \
+            "$BOOT_CMD" > "$BOOT_CMD_RENDERED"
+        BOOT_SCR="${TMP_DIR}/boot.scr"
         "$MKIMAGE_BIN" -A arm -O linux -T script -C none -n "Reproductor DE1-SoC Boot" -d "$BOOT_CMD_RENDERED" "$BOOT_SCR" >/dev/null
         SCR_BYTES=$(stat -c '%s' "$BOOT_SCR")
         SCR_SHA256=$(sha256sum "$BOOT_SCR" | awk '{print $1}')
@@ -144,6 +185,7 @@ MANIFEST_FILE="${TMP_DIR}/MANIFEST.TXT"
 } > "$MANIFEST_FILE"
 
 [[ -z "$RBF_FILE" ]] || mcopy -i "$SYSTEM_PART_IMG" "$RBF_FILE" ::/reproductor.rbf
+[[ -z "$BIN_FILE" ]] || mcopy -i "$SYSTEM_PART_IMG" "$BIN_FILE" ::/reproductor.bin
 [[ -z "$BOOT_CMD" ]] || mcopy -i "$SYSTEM_PART_IMG" "${TMP_DIR}/boot.scr" ::/boot.scr
 mcopy -i "$SYSTEM_PART_IMG" "$MANIFEST_FILE" ::/MANIFEST.TXT
 

@@ -9,6 +9,7 @@ periféricos de la FPGA (audio, botones, switches, ADC, 7 segmentos, filtro DSP 
 puente lightweight HPS-to-FPGA (`0xFF20_0000`).
 
 > Estado de la base, módulos y pendientes: [`docs/README.md`](../docs/README.md).
+> Cadena de arranque autónomo desde SD: [`ARRANQUE_SD.md`](ARRANQUE_SD.md).
 >
 > Placa: **DE1-SoC rev. F/G** (ADC LTC2308, no AD7928 como dice el enunciado).
 
@@ -106,14 +107,16 @@ verifica punto de entrada, rango de carga, tamaño y vector inicial. El consumo 
 se consulta en el reporte de `make sw`, no en el tamaño del BIN.
 
 Los RBF se generan mediante `quartus_cpf` con `bitstream_compression=on`, igual que en los flujos
-SoC oficiales de Terasic para Cyclone V. Son archivos raw para `fpga load`/FPGA Manager. No se
-deben intercambiar entre DE1 y DE10. Antes de automatizar su carga se comprobará en U-Boot el
-modo MSEL compatible con bitstream comprimido y se hará la prueba física correspondiente.
+SoC oficiales de Terasic para Cyclone V. En Cyclone V se usa `quartus_cpf -c` **sin `--hps`**;
+esa opción corresponde a otras familias y provoca el error de HPS IOCSR. Los RBF son archivos raw
+para `fpga load`/FPGA Manager y no se deben intercambiar entre DE1 y DE10.
 
-En la DE1 usada durante el Hito 2 se leyó `FPGAMGR_STAT=0x00000094`: modo usuario, pero campo
-MSEL `0x12`, reservado para configuración normal desde HPS. No se debe intentar aún `fpga load`.
-Antes del Hito 6 habrá que fijar los interruptores MSEL al modo PP32 con descompresión indicado
-por Terasic y comprobar el valor esperado del registro (`0x50` antes de la configuración).
+La prueba física del Hito 6 confirmó el formato de la DE1 usada. Con MSEL `01010`, un RBF sin
+compresión de `7 007 184 bytes` dejó `FPGAMGR_STAT=0x52` (`MODE=2`) y `fpga load` terminó con
+`Error -6`. El RBF comprimido de `2 117 068 bytes` cargó correctamente: `FPGAMGR_STAT=0x54`
+(`MODE=4`, usuario), y los registros del puente LW en `0xFF200000` y `0xFF200040` respondieron.
+El script versionado no contiene un tamaño manual: el generador sustituye el tamaño esperado desde
+el artefacto real y `fpga load` utiliza `${filesize}` obtenido por `fatload`.
 
 ## Software del ARM
 
