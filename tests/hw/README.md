@@ -103,16 +103,20 @@ ONDAS=1 scripts/hw/docker.sh pytest tests/hw/cocotb     # graba sim_build/ondas/
 
 | Grupo | Prueba | Se verifica |
 |---|---|---|
-| Humo | `info_e_identidad` | INFO = `0xD5F1020F`; con los coeficientes de reset la salida es igual a la entrada |
-| Vectores (12) | `vectores/fs=…/modo=…` | Los 12 juegos de `dsp/vectors/` (8, 16 y 44,1 kHz; pasa-altos, pasa-banda, ecualizador y bypass): 3700 muestras cada uno, iguales a `expected.hex` |
-| Modelo (4) | `estereo_aleatorio/filtro=…` | Ruido estéreo intercalado a 44,1 kHz (señales distintas en cada canal, tramos a escala completa), 1500 pares por filtro, comparado muestra por muestra con el modelo; STATUS.SATURO igual al modelo |
-| | `cambio_de_filtro` | Secuencia estéreo continua: pasa-altos → pasa-banda → bypass sin recargar → pasa-banda con el estado que tenía → LIMPIAR → ecualizador, comparada con el modelo y con SATURO revisado en cada tramo |
-| Tiempos y protocolo (6) | `tiempos_filtro` | Sección 10.1 de la especificación: OCUPADO en los ciclos 1-19, FSM con 5 ciclos de MAC y 1 de CIERRE por etapa y SALIDA en el ciclo 19, LISTO y DATA_OUT desde el ciclo 20 |
+| Humo | `info_e_identidad` | INFO = `0xD5F10328`; con los coeficientes de reset la salida es igual a la entrada |
+| Vectores (12) | `vectores/fs=…/modo=…` | Los 12 juegos de `dsp/vectors/` de los modos de SW[1:0] (8, 16 y 44,1 kHz; pasa-altos, pasa-banda, ecualizador y bypass), con los 40 coeficientes de las 8 etapas: 3700 muestras cada uno, iguales a `expected.hex` |
+| Ecualizador de 5 bandas (10) | `vectores_eq5/caso=…` | Los 10 casos de `dsp/vectors/44100/` del ecualizador de 5 bandas (cada banda sola, las 5, ninguna y cada filtro seguido de las 5) con EN = 1 |
+| Modelo (7) | `estereo_aleatorio/config=…` | Ruido estéreo intercalado a 44,1 kHz (señales distintas en cada canal, tramos a escala completa), 1500 pares por configuración, comparado muestra por muestra con el modelo; STATUS.SATURO igual al modelo. Configuraciones: los 3 filtros, las 5 bandas, 3 bandas sueltas y el ecualizador seguido de las 5 bandas |
+| | `cambio_de_filtro` | Secuencia estéreo continua: pasa-altos → pasa-banda → bypass sin recargar → pasa-banda con el estado que tenía → LIMPIAR → ecualizador → ecualizador + 5 bandas → sin filtro + 3 bandas, comparada con el modelo y con SATURO revisado en cada tramo |
+| Tiempos y protocolo (6) | `tiempos_filtro` | Sección 10.1 de la especificación: OCUPADO en los ciclos 1-49, FSM con 5 ciclos de MAC y 1 de CIERRE en cada una de las 8 etapas y SALIDA en el ciclo 49, LISTO y DATA_OUT desde el ciclo 50 |
 | | `tiempos_bypass` | Sección 10.3: con EN = 0, SALIDA en el ciclo 1 y LISTO desde el ciclo 2 |
-| | `bypass_conserva_estado` | Una muestra en bypass no cambia `x1`, `x2`, `y1`, `y2` ni el residuo de ningún canal |
+| | `bypass_conserva_estado` | Una muestra en bypass no cambia `x1`, `x2`, `y1`, `y2` ni el residuo de ningún canal ni de ninguna de las 8 etapas |
 | | `carga_coeficiente` | Sección 10.2: escribir COEF_DATA borra el estado de los dos canales y SATURO en el mismo flanco, con OCUPADO en 0 |
 | | `protocolo_status` | STATUS leído justo después de escribir DATA_IN da OCUPADO = 1 (nunca el LISTO de la muestra anterior); LISTO y DATA_OUT se mantienen hasta la siguiente muestra |
-| | `descarte_data_in` | Una escritura de DATA_IN con OCUPADO = 1 se ignora: LISTO llega en el ciclo 20 de la primera muestra con su resultado |
+| | `descarte_data_in` | Una escritura de DATA_IN con OCUPADO = 1 se ignora: LISTO llega en el ciclo 50 de la primera muestra con su resultado |
+| Ocho etapas (3) | `limites_coef_idx` | El índice 39 es válido y borra el estado; 40 y 63 se ignoran por completo (no guardan ni borran) y se leen como 0 |
+| | `ultima_etapa` | Con solo la etapa 7 activa (promedio): 1000 → 500, 2000 → 1500, −2000 → 0, en 50 ciclos cada una |
+| | `saturo_salida_final` | Con ganancia ~4 en una etapa, el margen evita saturar la etapa pero la salida satura (SATURO = 1, igual que el modelo); en bypass, 32767 y −32768 salen iguales sin encender SATURO |
 
 ### Resultados
 
