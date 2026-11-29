@@ -1,10 +1,12 @@
 /*
  * Prueba del hardware propio en la placa: hex_ctrl y dsp_filter.
  *
- * - dsp_filter: prueba bit a bit con los vectores de 44.1 kHz de la Fase 2 (vectores_dsp.h). Usa
- *   el mismo driver (Reproductor/sw/drivers/dsp.c) y la misma tabla de coeficientes
- *   (coeficientes_dsp.h) que el reproductor: cada filtro, el bypass y los dos canales
- *   intercalados deben dar exactamente la salida del modelo. Imprime el resultado por la JTAG UART.
+ * - dsp_filter (version 0x03, 8 etapas): prueba bit a bit con los vectores de 44.1 kHz
+ *   (vectores_dsp.h). Usa el mismo driver (Reproductor/sw/drivers/dsp.c) y la misma tabla de
+ *   coeficientes (coeficientes_dsp.h) que el reproductor: cada filtro, el bypass, los dos canales
+ *   intercalados y dos casos del ecualizador de 5 bandas (las 5 bandas solas y el ecualizador de
+ *   3 bandas seguido de las 5) deben dar exactamente la salida del modelo. Imprime el resultado
+ *   por la JTAG UART.
  * - hex_ctrl: HEX3-0 muestran un cronometro MM:SS y HEX5-4 el valor de SW[6:0] (numero de
  *   cancion, se satura en 99). La base de tiempo es el codec: se envian ceros al Audio Core y
  *   cada 44100 muestras pasa 1 s.
@@ -176,6 +178,18 @@ static int probar_bypass(void)
     return informar("bypass", &r, VECTOR_MUESTRAS, dsp_saturo(), 0);
 }
 
+/* Un caso del ecualizador de 5 bandas por el canal 0, con sus 40 coeficientes de los vectores */
+static int probar_eq5(const char *nombre, unsigned caso)
+{
+    resultado_t r;
+    limpiar(&r);
+    dsp_cargar_coeficientes(coeficientes_casos_eq5[caso]);
+    dsp_habilitar(true);
+    for (uint32_t i = 0; i < VECTOR_MUESTRAS; ++i)
+        anotar(&r, i, dsp_procesar(vector_entrada[i], 0), vector_esperado_eq5[caso][i]);
+    return informar(nombre, &r, VECTOR_MUESTRAS, dsp_saturo(), saturo_esperado_eq5[caso]);
+}
+
 /* Dos canales intercalados con el ecualizador: si los estados se mezclaran, no coincidiria */
 static int probar_canales(void)
 {
@@ -193,7 +207,7 @@ static int probar_canales(void)
 static void probar_dsp(void)
 {
     int pasaron = 0;
-    const int total = 6;
+    const int total = 8;
 
     uint32_t info = dsp_info();
     uart_puts("dsp_filter INFO = ");
@@ -203,7 +217,7 @@ static void probar_dsp(void)
         pasaron++;
     } else {
         uart_puts("  (ID o version INCORRECTOS)\r\n");
-        uart_puts("dsp_filter: 0/6 pruebas OK\r\n");
+        uart_puts("dsp_filter: 0/8 pruebas OK\r\n");
         return;
     }
 
@@ -212,6 +226,8 @@ static void probar_dsp(void)
     pasaron += probar_filtro("ecualizador", 2);
     pasaron += probar_bypass();
     pasaron += probar_canales();
+    pasaron += probar_eq5("5 bandas", 0);
+    pasaron += probar_eq5("ecualizador + 5 bandas", 1);
     dsp_habilitar(false);
 
     uart_puts("dsp_filter: ");

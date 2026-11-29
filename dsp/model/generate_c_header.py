@@ -14,7 +14,9 @@ escribe en COEF_DATA y el hardware toma los bits 17:0.
      etapas 0 a 2 sin filtro de SW[1:0]).
 2. tests/hex-dsp/vectores_dsp.h: los vectores de 44,1 kHz (entrada y salida
    esperada de cada filtro) y si el modelo satura, para la prueba bit a bit
-   de dsp_filter en la placa.
+   de dsp_filter en la placa. Del ecualizador de 5 bandas lleva solo
+   HEX_DSP_EQ5 (eq5_todas y equalizer_eq5, con sus 40 coeficientes), porque
+   el programa corre en los 64 KB de la OCRAM.
 
 Los dos archivos generados se versionan. Si cambia algún filtro en
 filter_config.py, hay que regenerar los vectores y volver a correr este
@@ -41,6 +43,7 @@ from filter_config import (
     NUM_STAGES,
 )
 from fixed_coefficients import (
+    COEF_BITS,
     FixedBiquad,
     build_fixed_chain,
     build_fixed_eq5,
@@ -49,7 +52,11 @@ from fixed_coefficients import (
 )
 from fixed_model import SAMPLE_BITS, process_fixed
 from fixed_point import from_hex
-from generate_vectors import VECTORS_DIR
+from generate_vectors import VECTORS_DIR, case_chain
+
+# Casos del ecualizador de 5 bandas que se prueban en la placa (tests/hex-dsp): las 5 etapas
+# nuevas y la cadena completa de 8 etapas, el peor caso de saturación
+HEX_DSP_EQ5 = ("eq5_todas", "equalizer_eq5")
 
 REPO_DIR = Path(__file__).resolve().parents[2]
 HEADER_PATH = REPO_DIR / "Reproductor" / "sw" / "reproductor" / "coeficientes_dsp.h"
@@ -162,6 +169,10 @@ def _read_hex(path: Path) -> list[int]:
     return [from_hex(line, SAMPLE_BITS) for line in path.read_text().splitlines()]
 
 
+def _read_coefs(path: Path) -> list[int]:
+    return [from_hex(line, COEF_BITS) for line in path.read_text().splitlines()]
+
+
 def _c_array(values: list[int], indent: str, per_line: int = 10) -> list[str]:
     return [indent + ", ".join(f"{v:6d}" for v in values[i:i + per_line]) + ","
             for i in range(0, len(values), per_line)]
@@ -186,7 +197,9 @@ def vectors_header_text() -> str:
         " * GENERADO por dsp/model/generate_c_header.py a partir de dsp/vectors/44100/: no editar a",
         " * mano. La entrada es la misma para todos los filtros; vector_esperado tiene una fila por",
         " * filtro en el orden de coeficientes_dsp (pasa-altos, pasa-banda, ecualizador) y",
-        " * saturo_esperado dice si el modelo satura con esa entrada (STATUS.SATURO).",
+        " * saturo_esperado dice si el modelo satura con esa entrada (STATUS.SATURO, que cuenta",
+        " * también la saturación de la salida final). Al final van dos casos del ecualizador de",
+        " * 5 bandas.",
         " * El estado se borra una sola vez, antes de la primera muestra.",
         " */",
         "#ifndef VECTORES_DSP_H",
@@ -212,6 +225,42 @@ def vectors_header_text() -> str:
         "",
         f"static const uint8_t saturo_esperado[{len(FILTER_NAMES)}] = "
         f"{{ {', '.join(str(v) for v in saturates)} }};",
+        "",
+        "/* Ecualizador de 5 bandas: los 40 coeficientes de cada caso (los de dsp/vectors/44100/<caso>/",
+        " * coefs.hex), la salida esperada y si el modelo satura, con la misma entrada */",
+        f"#define VECTOR_CASOS_EQ5    {len(HEX_DSP_EQ5)}u",
+        "",
+        f"static const int32_t coeficientes_casos_eq5[VECTOR_CASOS_EQ5][{NUM_COEF}] = {{",
+    ]
+    eq5_saturates = []
+    for index, case in enumerate(HEX_DSP_EQ5):
+        assert _read_hex(base / case / "input.hex") == samples, f"{case}: otra entrada"
+        lines.append(f"    /* [{index}] {case} */")
+        lines.append("    {")
+        coefs = _read_coefs(base / case / "coefs.hex")
+        assert coefs == [v for stage in case_chain(FIRMWARE_FS, case) for v in stage], case
+        for number in range(HW_STAGES):
+            stage = coefs[number * COEF_PER_STAGE:(number + 1) * COEF_PER_STAGE]
+            lines.append(_stage_line(stage, "        ", f"etapa {number}"))
+        lines.append("    },")
+        _, saturations = process_fixed(np.array(samples, dtype=np.int16),
+                                       case_chain(FIRMWARE_FS, case))
+        eq5_saturates.append(int(saturations > 0))
+    lines += [
+        "};",
+        "",
+        "static const int16_t vector_esperado_eq5[VECTOR_CASOS_EQ5][VECTOR_MUESTRAS] = {",
+    ]
+    for index, case in enumerate(HEX_DSP_EQ5):
+        lines.append(f"    /* [{index}] {case} */")
+        lines.append("    {")
+        lines += _c_array(_read_hex(base / case / "expected.hex"), "        ")
+        lines.append("    },")
+    lines += [
+        "};",
+        "",
+        "static const uint8_t saturo_esperado_eq5[VECTOR_CASOS_EQ5] = "
+        f"{{ {', '.join(str(v) for v in eq5_saturates)} }};",
         "",
         "#endif",
         "",
