@@ -101,11 +101,15 @@ Synthesis*, luego **Tools > Tcl Scripts** -> `hps_sdram_p0_pin_assignments.tcl` 
 ## Software del ARM
 
 ```bash
+make prog        # primero: programar la FPGA (la consola y los periféricos están en ella)
 make sw          # compila sw/build/reproductor.elf
 make gdbserver   # terminal 1 (se queda corriendo)
 make consola     # terminal 2
 make load        # terminal 3: carga y ejecuta (o make debug para abrir gdb en main)
 ```
+
+`make run` hace `make prog` y `make load` seguidos. `make consola` solo funciona con la FPGA
+programada: la JTAG UART es un periférico de la FPGA.
 
 Estructura, módulos y estado: [`sw/README.md`](sw/README.md).
 

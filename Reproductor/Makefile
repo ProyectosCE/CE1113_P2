@@ -12,12 +12,14 @@ ifeq ($(filter $(BOARD),de10 de10-standard DE10-Standard),$(BOARD))
   OUT     := output_de10
   SYS_DIR := reproductor_de10
   PLACA   := DE10-Standard
+  PLACA_ID:= de10-standard
 else
   DEVICE  := 5CSEMA5F31C6
   PINS    := pines_de1_soc.qsf
   OUT     := output_de1
   SYS_DIR := reproductor_de1
   PLACA   := DE1-SoC
+  PLACA_ID:= de1-soc
 endif
 
 ENV     := source $(S)/general/env.sh >/dev/null &&
@@ -58,7 +60,7 @@ prog: $(OUT)/$(SYS).sof
 	$(S)/general/program.sh $(OUT)/$(SYS).sof
 
 run: $(OUT)/$(SYS).sof sw
-	BOARD=$(BOARD) OUT=$(OUT) ./ejecutar_placa.sh
+	BOARD=$(PLACA_ID) OUT=$(OUT) ./ejecutar_placa.sh
 
 report:
 	@cat $$(ls $(OUT)/output_files/$(SYS).fit.summary $(OUT)/$(SYS).fit.summary 2>/dev/null | head -1)
@@ -97,7 +99,7 @@ gdbserver:
 	$(S)/hps/gdb-server.sh
 
 load: $(ELF)
-	BOARD=$(BOARD) OUT=$(OUT) ./ejecutar_placa.sh --solo-sw
+	BOARD=$(PLACA_ID) OUT=$(OUT) ./ejecutar_placa.sh --solo-sw
 
 debug: $(ELF)
 	$(GDB) -x $(SW)/cargar.gdb $(ELF)
