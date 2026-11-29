@@ -6,6 +6,10 @@ SYS   := reproductor
 
 BOARD ?= de1-soc
 
+ifeq ($(filter $(BOARD),de1 de1-soc DE1-SoC de10 de10-standard DE10-Standard),)
+  $(error BOARD='$(BOARD)' no es válida; use de1-soc o de10-standard)
+endif
+
 ifeq ($(filter $(BOARD),de10 de10-standard DE10-Standard),$(BOARD))
   DEVICE  := 5CSXFC6D6F31C6
   PINS    := pines_de10_standard.qsf
@@ -13,6 +17,9 @@ ifeq ($(filter $(BOARD),de10 de10-standard DE10-Standard),$(BOARD))
   SYS_DIR := reproductor_de10
   PLACA   := DE10-Standard
   PLACA_ID:= de10-standard
+  UBOOT_DEFCONFIG := socfpga_de10_standard_defconfig
+  UBOOT_TARGET    := CONFIG_TARGET_SOCFPGA_TERASIC_DE10_STANDARD=y
+  UBOOT_BUILD_NAME:= uboot-de10-standard
 else
   DEVICE  := 5CSEMA5F31C6
   PINS    := pines_de1_soc.qsf
@@ -20,6 +27,9 @@ else
   SYS_DIR := reproductor_de1
   PLACA   := DE1-SoC
   PLACA_ID:= de1-soc
+  UBOOT_DEFCONFIG := socfpga_de1_soc_defconfig
+  UBOOT_TARGET    := CONFIG_TARGET_SOCFPGA_TERASIC_DE1_SOC=y
+  UBOOT_BUILD_NAME:= uboot-de1soc
 endif
 
 ENV     := source $(S)/general/env.sh >/dev/null &&
@@ -28,7 +38,28 @@ PIN_TCL := $(CURDIR)/$(SYS_DIR)/synthesis/submodules/hps_sdram_p0_pin_assignment
 SOF     := $(OUT)/$(SYS).sof
 RBF     := $(OUT)/$(SYS).rbf
 
+# ---------------- Arranque autónomo desde SD ----------------
+UBOOT_SRC       ?= $(HOME)/src/u-boot
+UBOOT_BUILD     ?= $(HOME)/build/$(UBOOT_BUILD_NAME)
+UBOOT_COMMIT    ?= 6d41f0a39d6423c8e57e92ebbe9f8c0333a63f72
+UBOOT_SFP       := $(UBOOT_BUILD)/u-boot-with-spl.sfp
+UBOOT_MKIMAGE   := $(UBOOT_BUILD)/tools/mkimage
+UBOOT_CFG_STAMP := $(UBOOT_BUILD)/.reproductor-$(PLACA_ID)-config
+IMG             ?= $(abspath ../build/sd-reproductor-$(PLACA_ID).img)
+IMG_SCRIPT      := $(S)/hps/crear_imagen_sd.sh
+SD_SCRIPT       := $(S)/hps/grabar_imagen_sd.sh
+
 all: hw
+
+help:
+	@echo "Uso principal:"
+	@echo "  make hw    BOARD=de1-soc|de10-standard   Compilar FPGA"
+	@echo "  make run   BOARD=...                     Ejecutar por JTAG"
+	@echo "  make load  BOARD=...                     Programar FPGA y ejecutar por JTAG"
+	@echo "  make img   BOARD=...                     Crear imagen autónoma"
+	@echo "  make sd    BOARD=...                     Crear y grabar microSD (confirma antes)"
+	@echo "  make info  BOARD=...                     Mostrar rutas seleccionadas"
+	@echo "Opciones: IMG=/ruta/salida.img, UBOOT_SRC=/ruta/u-boot, SD_ARGS='...'"
 
 info:
 	@echo "Placa activa : $(BOARD)"
@@ -36,6 +67,8 @@ info:
 	@echo "Pines        : $(PINS)"
 	@echo "Salida HW    : $(OUT)/"
 	@echo "Firmware     : PLACA_NOMBRE=\"$(PLACA)\""
+	@echo "U-Boot       : $(UBOOT_BUILD)/"
+	@echo "Imagen SD    : $(IMG)"
 
 qsys:
 	$(ENV) qsys-edit $(SYS).qsys &
@@ -79,6 +112,63 @@ rbf-de10:
 artifacts: sw rbf
 
 artifacts-all: sw rbf-de1 rbf-de10
+
+$(UBOOT_CFG_STAMP): Makefile
+	@test -d "$(UBOOT_SRC)/.git" || { \
+	  echo "ERROR: no existe el árbol fuente de U-Boot en $(UBOOT_SRC)"; \
+	  echo "       Consulte ARRANQUE_SD.md o use UBOOT_SRC=/otra/ruta"; exit 1; }
+	@actual=$$(git -C "$(UBOOT_SRC)" rev-parse HEAD); \
+	  test "$$actual" = "$(UBOOT_COMMIT)" || { \
+	    echo "ERROR: U-Boot está en $$actual; se requiere $(UBOOT_COMMIT)"; exit 1; }
+	@mkdir -p "$(UBOOT_BUILD)"
+	$(MAKE) -C "$(UBOOT_SRC)" O="$(UBOOT_BUILD)" ARCH=arm \
+	  CROSS_COMPILE=arm-none-eabi- $(UBOOT_DEFCONFIG)
+	"$(UBOOT_SRC)/scripts/config" --file "$(UBOOT_BUILD)/.config" \
+	  --enable USE_BOOTCOMMAND \
+	  --set-str BOOTCOMMAND 'mmc dev 0; if fatload mmc 0:1 $${scriptaddr} boot.scr; then source $${scriptaddr}; else echo ERROR FATAL: No se encontro boot.scr en mmc 0:1; fi' \
+	  --enable SYS_MMCSD_RAW_MODE_U_BOOT_USE_SECTOR \
+	  --disable SYS_MMCSD_RAW_MODE_U_BOOT_USE_PARTITION \
+	  --disable SYS_MMCSD_RAW_MODE_U_BOOT_USE_PARTITION_TYPE \
+	  --disable EFI_LOADER \
+	  --disable TOOLS_MKEFICAPSULE \
+	  --set-val SYS_MMCSD_RAW_MODE_U_BOOT_SECTOR 0xa00 \
+	  --set-val BOOTDELAY 2
+	$(MAKE) -C "$(UBOOT_SRC)" O="$(UBOOT_BUILD)" ARCH=arm \
+	  CROSS_COMPILE=arm-none-eabi- olddefconfig
+	@touch "$@"
+
+$(UBOOT_SFP): $(UBOOT_CFG_STAMP)
+	$(MAKE) -C "$(UBOOT_SRC)" O="$(UBOOT_BUILD)" ARCH=arm \
+	  CROSS_COMPILE=arm-none-eabi- -j$$(nproc)
+	@test -s "$@" || { echo "ERROR: U-Boot no generó $@"; exit 1; }
+
+check-uboot: $(UBOOT_SFP)
+	@actual=$$(git -C "$(UBOOT_SRC)" rev-parse HEAD); \
+	  test "$$actual" = "$(UBOOT_COMMIT)" || { \
+	    echo "ERROR: U-Boot está en $$actual; se requiere $(UBOOT_COMMIT)"; exit 1; }
+	@grep -qx '$(UBOOT_TARGET)' "$(UBOOT_BUILD)/.config" || { \
+	  echo "ERROR: el build U-Boot no corresponde a $(PLACA)"; exit 1; }
+	@grep -qx 'CONFIG_SYS_MMCSD_RAW_MODE_U_BOOT_SECTOR=0xa00' "$(UBOOT_BUILD)/.config" || { \
+	  echo "ERROR: U-Boot no carga desde el sector absoluto 0xA00"; exit 1; }
+	@grep -qx '# CONFIG_EFI_LOADER is not set' "$(UBOOT_BUILD)/.config" || { \
+	  echo "ERROR: EFI debe estar deshabilitado en este loader bare metal"; exit 1; }
+	@grep -qx '# CONFIG_TOOLS_MKEFICAPSULE is not set' "$(UBOOT_BUILD)/.config" || { \
+	  echo "ERROR: mkeficapsule debe estar deshabilitado en este loader bare metal"; exit 1; }
+	@test -x "$(UBOOT_MKIMAGE)" || { echo "ERROR: falta $(UBOOT_MKIMAGE)"; exit 1; }
+	@printf 'U-Boot (%s): %s bytes\n' "$(PLACA_ID)" "$$(stat -c '%s' "$(UBOOT_SFP)")"
+
+uboot: check-uboot
+
+img: artifacts uboot
+	"$(IMG_SCRIPT)" --board "$(PLACA_ID)" --uboot-build "$(UBOOT_BUILD)" \
+	  --uboot-sfp "$(UBOOT_SFP)" --mkimage "$(UBOOT_MKIMAGE)" \
+	  --uboot-commit "v2025.01 ($(UBOOT_COMMIT))" \
+	  --rbf "$(RBF)" --bin "$(BIN)" --out "$(IMG)" --no-build
+
+# SD_ARGS permite opciones avanzadas, por ejemplo:
+# make sd BOARD=de10 SD_ARGS='--device /dev/sdb --allow-non-removable'
+sd: img
+	"$(SD_SCRIPT)" --board "$(PLACA_ID)" --image "$(IMG)" $(SD_ARGS)
 
 run: $(OUT)/$(SYS).sof sw
 	BOARD=$(PLACA_ID) OUT=$(OUT) ./ejecutar_placa.sh
@@ -188,8 +278,8 @@ test-fat-music:
 gdbserver:
 	$(S)/hps/gdb-server.sh
 
-load: $(ELF)
-	BOARD=$(PLACA_ID) OUT=$(OUT) ./ejecutar_placa.sh --solo-sw
+load: $(OUT)/$(SYS).sof sw
+	BOARD=$(PLACA_ID) OUT=$(OUT) ./ejecutar_placa.sh
 
 debug: $(ELF)
 	$(GDB) -x $(SW)/cargar.gdb $(ELF)
@@ -206,8 +296,8 @@ clean: clean-sw
 clean-all: clean-sw
 	rm -rf output_de1 output_de10 reproductor_de1 reproductor_de10 reproductor $(SYS).sopcinfo
 
-.PHONY: all info qsys gen hw prog rbf check-rbf rbf-de1 rbf-de10 artifacts \
-        artifacts-all run report sw check-ocram check-bin test-ocram-guard test-fat-music \
+.PHONY: all help info qsys gen hw prog rbf check-rbf rbf-de1 rbf-de10 artifacts \
+        artifacts-all uboot check-uboot img sd run report sw check-ocram check-bin test-ocram-guard test-fat-music \
         gdbserver load debug consola clean-sw clean clean-all FORCE
 
 FORCE:

@@ -5,13 +5,13 @@ Acceso directo a registros, sin HAL. Todas las direcciones están en `include/hw
 
 ## Compilar, cargar y ver la consola
 
-Desde `Reproductor/`, con la FPGA ya programada (`make prog`):
+Desde `Reproductor/`:
 
 ```bash
-make sw          # genera reproductor.elf y reproductor.bin; valida OCRAM y carga
+make sw          # genera reproductor.elf y reproductor.bin; valida OCRAM
 make gdbserver   # terminal 1: gdb-server del Cortex-A9 (se queda corriendo)
 make consola     # terminal 2: consola JTAG UART
-make load        # terminal 3: carga el programa y lo deja corriendo
+make load        # programa la FPGA, carga el programa y lo deja corriendo
 make debug       # en vez de load: carga y abre gdb detenido en main
 ```
 

@@ -3,7 +3,6 @@ set -euo pipefail
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 REPO_ROOT=$(cd -- "$SCRIPT_DIR/../.." && pwd)
-DEFAULT_IMAGE="$REPO_ROOT/build/sd-reproductor-hito8.img"
 readonly SECTOR_SIZE=512
 readonly LOADER_START_SEC=2048
 readonly LOADER_SECTORS=8192
@@ -15,23 +14,25 @@ readonly END_RESERVE_SECTORS=2048
 usage() {
     cat <<EOF
 Uso simple (recomendado):
-  $0
+  $0 --board de1-soc
+  $0 --board de10-standard
 
 Busca una microSD removible, muestra sus datos y pide confirmacion interactiva.
-Imagen por defecto:
-  $DEFAULT_IMAGE
+Imagen por defecto: build/sd-reproductor-<placa>.img
 
 Opciones avanzadas:
-  --image <archivo.img>  Cambia la imagen.
-  --device </dev/...>    Evita la deteccion y usa ese disco completo.
-  --confirm </dev/...>   Confirmacion no interactiva; debe coincidir exactamente.
-  --allow-non-removable  Permite lectores que reportan RM=0 (nunca el disco raiz).
-  --no-unmount           Rechaza particiones montadas en vez de desmontarlas tras confirmar.
-  --recreate-music       Borra y vuelve a crear MUSIC (destructivo y no recomendado).
+  --board <placa>         de1-soc o de10-standard (por defecto: BOARD o de1-soc).
+  --image <archivo.img>   Cambia la imagen.
+  --device </dev/...>     Evita la deteccion y usa ese disco completo.
+  --confirm </dev/...>    Confirmacion no interactiva; debe coincidir exactamente.
+  --allow-non-removable   Permite lectores que reportan RM=0 (nunca el disco raiz).
+  --no-unmount            Rechaza particiones montadas en vez de desmontarlas tras confirmar.
+  --recreate-music        Borra y vuelve a crear MUSIC (destructivo y no recomendado).
 EOF
 }
 
-IMAGE="$DEFAULT_IMAGE"
+BOARD_NAME=${BOARD:-de1-soc}
+IMAGE=__DEFAULT__
 DEVICE=""
 CONFIRM=""
 ALLOW_NON_REMOVABLE=0
@@ -40,6 +41,7 @@ RECREATE_MUSIC=0
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
+        --board) BOARD_NAME=${2-}; shift 2 ;;
         --image) IMAGE=${2-}; shift 2 ;;
         --device) DEVICE=${2-}; shift 2 ;;
         --confirm) CONFIRM=${2-}; shift 2 ;;
@@ -50,6 +52,14 @@ while [[ $# -gt 0 ]]; do
         *) echo "ERROR: argumento desconocido: $1" >&2; usage >&2; exit 2 ;;
     esac
 done
+
+case "$BOARD_NAME" in
+    de1|de1-soc|DE1-SoC) BOARD_ID=de1-soc ;;
+    de10|de10-standard|DE10-Standard) BOARD_ID=de10-standard ;;
+    *) echo "ERROR: placa no válida: $BOARD_NAME (use de1-soc o de10-standard)" >&2; exit 2 ;;
+esac
+DEFAULT_IMAGE="$REPO_ROOT/build/sd-reproductor-${BOARD_ID}.img"
+[[ "$IMAGE" != __DEFAULT__ ]] || IMAGE="$DEFAULT_IMAGE"
 
 [[ -f "$IMAGE" ]] || {
     echo "ERROR: no existe la imagen: $IMAGE" >&2

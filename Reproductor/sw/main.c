@@ -35,6 +35,25 @@ static void informar(const char *nombre, int ok)
     uart_puts(ok ? ": ok\r\n" : ": PENDIENTE / no responde\r\n");
 }
 
+static void informar_sd(int resultado)
+{
+    uart_puts("SD: ");
+    uart_puts(sdmmc_error(resultado));
+    if (resultado != SDMMC_OK) {
+        uart_puts(" (paso ");
+        uart_putu((uint32_t)sdmmc_info()->paso);
+        uart_putc(')');
+    }
+    uart_puts("\r\n");
+}
+
+static void informar_fat(int resultado)
+{
+    uart_puts("FAT: ");
+    uart_puts(fat_error(resultado));
+    uart_puts("\r\n");
+}
+
 int main(void)
 {
     hps_iniciar();
@@ -49,8 +68,10 @@ int main(void)
 
     informar("hex_ctrl", hex_id() == 0x4E58u);
     informar("dsp_filter", dsp_iniciar() == 0);
-    informar("SD", sdmmc_iniciar() == 0);
-    informar("FAT", fat_montar() == 0);
+    int resultado_sd = sdmmc_iniciar();
+    informar_sd(resultado_sd);
+    int resultado_fat = resultado_sd == SDMMC_OK ? fat_montar() : FAT_E_SD;
+    informar_fat(resultado_fat);
 
     int n = fat_contar_wav();
     for (int i = 0; i < n; ++i) {                   /* canciones encontradas en la SD */
@@ -60,6 +81,7 @@ int main(void)
         uart_puts(fat_nombre_wav(i));
         uart_puts("\r\n");
     }
+    uart_puts(n > 0 ? "Fuente: MUSIC\r\n" : "Fuente: TONOS (sin WAV validos)\r\n");
     player_iniciar(n > 0 ? (uint32_t)n : CANCIONES_PRUEBA);
     irq_habilitar();
 
