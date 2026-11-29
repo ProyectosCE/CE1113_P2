@@ -278,8 +278,9 @@ REG32(DSP_CTRL) = 1u;                         /* EN = 1 */
 No hace falta `LIMPIAR`: cada escritura de `COEF_DATA` ya borra el estado. El
 cambio se hace entre dos pares de muestras, no entre la muestra izquierda y
 la derecha de un mismo par. Son 31 escrituras (unos pocos microsegundos), muy
-por debajo de los 100 ms que pide el requisito; el tiempo real se mide en la
-Fase 7.
+por debajo de los 100 ms que pide el requisito. En el reproductor el tiempo
+de cambio lo fija la cola de audio: 95,8 ms medidos en la placa
+([integracion-soc.md](integracion-soc.md), sección 5).
 
 Para pasar a bypass basta con `CTRL = 0`: no se cargan coeficientes y el
 estado se conserva.
@@ -476,7 +477,9 @@ el valor de `EN`.
 
 El núcleo usa cerca del 3,5 % del tiempo disponible. Lo que más tarda en la
 práctica son los accesos del ARM por el puente liviano (escribir `CTRL` y
-`DATA_IN`, consultar `STATUS` y leer `DATA_OUT`), que se miden en la Fase 7.
+`DATA_IN`, consultar `STATUS` y leer `DATA_OUT`). En la placa el reproductor
+filtra los dos canales sin que la cola de audio se vacíe
+([integracion-soc.md](integracion-soc.md)).
 
 ### 9.5 Ejemplo: dos muestras paso a paso
 

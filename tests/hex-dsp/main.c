@@ -1,15 +1,23 @@
 /*
  * Prueba del hardware propio en la placa: hex_ctrl y dsp_filter.
  *
- * - dsp_filter: lee INFO, envia muestras de prueba y verifica que la salida sea igual a la entrada
- *   (el esqueleto deja pasar la muestra). Imprime el resultado por la JTAG UART.
+ * - dsp_filter: prueba bit a bit con los vectores de 44.1 kHz de la Fase 2 (vectores_dsp.h). Usa
+ *   el mismo driver (Reproductor/sw/drivers/dsp.c) y la misma tabla de coeficientes
+ *   (coeficientes_dsp.h) que el reproductor: cada filtro, el bypass y los dos canales
+ *   intercalados deben dar exactamente la salida del modelo. Imprime el resultado por la JTAG UART.
  * - hex_ctrl: HEX3-0 muestran un cronometro MM:SS y HEX5-4 el valor de SW[6:0] (numero de
  *   cancion, se satura en 99). La base de tiempo es el codec: se envian ceros al Audio Core y
  *   cada 44100 muestras pasa 1 s.
  *
- * Acceso directo a registros (sin HAL). Se compila con ../inc0-hps/start.S y ocram.ld.
+ * hex_ctrl y el codec se manejan con acceso directo a registros (sin HAL). Se compila con
+ * ../inc0-hps/start.S, ocram.ld y el driver dsp.c (ver README.md).
  */
+#include <stdbool.h>
 #include <stdint.h>
+
+#include "coeficientes_dsp.h"
+#include "dsp.h"
+#include "vectores_dsp.h"
 
 #define REG(dir)            (*(volatile uint32_t *)(dir))
 
@@ -32,12 +40,8 @@
 #define HEX_CANCION         (HEX_BASE + 0x8u)
 #define HEX_STATUS          (HEX_BASE + 0xCu)
 
-#define DSP_BASE            (LW_BASE + 0x5000u)
-#define DSP_CTRL            (DSP_BASE + 0x00u)
-#define DSP_STATUS          (DSP_BASE + 0x04u)
-#define DSP_DATA_IN         (DSP_BASE + 0x08u)
-#define DSP_DATA_OUT        (DSP_BASE + 0x0Cu)
-#define DSP_INFO            (DSP_BASE + 0x18u)
+/* Solo para revisar que LISTO subio: el driver devuelve la muestra sin cambios si no responde */
+#define DSP_STATUS          (LW_BASE + 0x5000u + 0x04u)
 
 #define FS                  44100u
 
@@ -67,39 +71,154 @@ static void uart_puthex(uint32_t v)
         uart_putc(hex[(v >> i) & 0xFu]);
 }
 
-/* Envia una muestra al dsp_filter y devuelve el resultado; marca *error si LISTO no sube */
-static int32_t dsp_procesar(int16_t muestra, int *error)
+static void uart_putdec(uint32_t v)
 {
-    REG(DSP_DATA_IN) = (uint32_t)(uint16_t)muestra;
-    for (int i = 0; i < 1000; ++i) {
-        if (REG(DSP_STATUS) & 1u)
-            return (int32_t)REG(DSP_DATA_OUT);
+    char t[10];
+    int n = 0;
+    do {
+        t[n++] = (char)('0' + v % 10u);
+        v /= 10u;
+    } while (v);
+    while (n)
+        uart_putc(t[--n]);
+}
+
+static void uart_puthex16(int16_t v)
+{
+    static const char hex[] = "0123456789ABCDEF";
+    for (int i = 12; i >= 0; i -= 4)
+        uart_putc(hex[((uint16_t)v >> i) & 0xFu]);
+}
+
+/* Resultado de una prueba: muestras distintas, sin respuesta y la primera diferencia */
+typedef struct {
+    uint32_t distintas, sin_respuesta;
+    uint32_t primera;
+    int16_t obtenida, esperada;
+} resultado_t;
+
+/* Campo por campo: sin biblioteca de C, un "= { 0 }" podria convertirse en una llamada a memset */
+static void limpiar(resultado_t *r)
+{
+    r->distintas = 0u;
+    r->sin_respuesta = 0u;
+    r->primera = 0u;
+    r->obtenida = 0;
+    r->esperada = 0;
+}
+
+static void anotar(resultado_t *r, uint32_t i, int16_t obtenida, int16_t esperada)
+{
+    if ((REG(DSP_STATUS) & 1u) == 0u)       /* LISTO no subio */
+        r->sin_respuesta++;
+    if (obtenida != esperada) {
+        if (r->distintas++ == 0u) {
+            r->primera = i;
+            r->obtenida = obtenida;
+            r->esperada = esperada;
+        }
     }
-    *error = 1;
-    return 0;
+}
+
+/* Imprime una linea por prueba; devuelve 1 si paso */
+static int informar(const char *nombre, const resultado_t *r, uint32_t total,
+                    int saturo, int saturo_esperado)
+{
+    int ok = r->distintas == 0u && r->sin_respuesta == 0u && saturo == saturo_esperado;
+    uart_puts(nombre);
+    uart_puts(": ");
+    uart_putdec(total - r->distintas);
+    uart_putc('/');
+    uart_putdec(total);
+    uart_puts(" iguales, SATURO ");
+    uart_putdec((uint32_t)saturo);
+    uart_puts(ok ? "  OK\r\n" : "  FALLA\r\n");
+    if (r->distintas) {
+        uart_puts("  primera i=");
+        uart_putdec(r->primera);
+        uart_puts(" sale ");
+        uart_puthex16(r->obtenida);
+        uart_puts(" espera ");
+        uart_puthex16(r->esperada);
+        uart_puts("\r\n");
+    }
+    if (r->sin_respuesta) {
+        uart_puts("  LISTO no subio en ");
+        uart_putdec(r->sin_respuesta);
+        uart_puts(" muestras\r\n");
+    }
+    if (saturo != saturo_esperado)
+        uart_puts("  SATURO distinto al modelo\r\n");
+    return ok;
+}
+
+/* Un filtro por el canal 0: cargar coeficientes (borra el estado), EN = 1 y 3700 muestras */
+static int probar_filtro(const char *nombre, unsigned fila)
+{
+    resultado_t r;
+    limpiar(&r);
+    dsp_cargar_coeficientes(coeficientes_dsp[fila]);
+    dsp_habilitar(true);
+    for (uint32_t i = 0; i < VECTOR_MUESTRAS; ++i)
+        anotar(&r, i, dsp_procesar(vector_entrada[i], 0), vector_esperado[fila][i]);
+    return informar(nombre, &r, VECTOR_MUESTRAS, dsp_saturo(), saturo_esperado[fila]);
+}
+
+/* Bypass: coeficientes del ecualizador cargados y EN = 0; la salida debe ser la entrada */
+static int probar_bypass(void)
+{
+    resultado_t r;
+    limpiar(&r);
+    dsp_cargar_coeficientes(coeficientes_dsp[2]);
+    dsp_habilitar(false);
+    for (uint32_t i = 0; i < VECTOR_MUESTRAS; ++i)
+        anotar(&r, i, dsp_procesar(vector_entrada[i], (int)(i & 1u)), vector_entrada[i]);
+    return informar("bypass", &r, VECTOR_MUESTRAS, dsp_saturo(), 0);
+}
+
+/* Dos canales intercalados con el ecualizador: si los estados se mezclaran, no coincidiria */
+static int probar_canales(void)
+{
+    resultado_t r;
+    limpiar(&r);
+    dsp_cargar_coeficientes(coeficientes_dsp[2]);
+    dsp_habilitar(true);
+    for (uint32_t i = 0; i < VECTOR_MUESTRAS; ++i) {
+        anotar(&r, i, dsp_procesar(vector_entrada[i], 0), vector_esperado[2][i]);
+        anotar(&r, i, dsp_procesar(vector_entrada[i], 1), vector_esperado[2][i]);
+    }
+    return informar("dos canales", &r, 2u * VECTOR_MUESTRAS, dsp_saturo(), saturo_esperado[2]);
 }
 
 static void probar_dsp(void)
 {
-    static const int16_t muestras[] = { 0, 1, -1, 32767, -32768, 1234, -4321 };
-    int fallas = 0, sin_respuesta = 0;
+    int pasaron = 0;
+    const int total = 6;
 
-    uint32_t info = REG(DSP_INFO);
+    uint32_t info = dsp_info();
     uart_puts("dsp_filter INFO = ");
     uart_puthex(info);
-    uart_puts((info >> 16) == 0xD5F1u ? "  (ID correcto)\r\n" : "  (ID INCORRECTO)\r\n");
-
-    REG(DSP_CTRL) = 1u;   /* EN = 1 */
-    for (unsigned i = 0; i < sizeof muestras / sizeof muestras[0]; ++i) {
-        int32_t r = dsp_procesar(muestras[i], &sin_respuesta);
-        if (r != muestras[i])
-            ++fallas;
+    if (dsp_iniciar() == 0) {
+        uart_puts("  (ID y version correctos)\r\n");
+        pasaron++;
+    } else {
+        uart_puts("  (ID o version INCORRECTOS)\r\n");
+        uart_puts("dsp_filter: 0/6 pruebas OK\r\n");
+        return;
     }
-    REG(DSP_CTRL) = 0u;
 
-    if (sin_respuesta)
-        uart_puts("dsp_filter: LISTO nunca subio\r\n");
-    uart_puts(fallas == 0 ? "dsp_filter: paso directo OK\r\n" : "dsp_filter: FALLA en paso directo\r\n");
+    pasaron += probar_filtro("pasa-altos", 0);
+    pasaron += probar_filtro("pasa-banda", 1);
+    pasaron += probar_filtro("ecualizador", 2);
+    pasaron += probar_bypass();
+    pasaron += probar_canales();
+    dsp_habilitar(false);
+
+    uart_puts("dsp_filter: ");
+    uart_putdec((uint32_t)pasaron);
+    uart_putc('/');
+    uart_putdec((uint32_t)total);
+    uart_puts(" pruebas OK\r\n");
 }
 
 int main(void)

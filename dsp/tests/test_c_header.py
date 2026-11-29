@@ -1,8 +1,10 @@
-"""Pruebas de la tabla de coeficientes del firmware (coeficientes_dsp.h).
+"""Pruebas de los encabezados de C generados por generate_c_header.py.
 
-Revisan que el encabezado del repositorio esté al día con el modelo, que sus
-valores sean los mismos de los vectores de 44,1 kHz con los que se verificó
-el hardware y que todos quepan en los 18 bits de COEF_DATA.
+Revisan que la tabla de coeficientes del firmware (coeficientes_dsp.h) esté
+al día con el modelo, que sus valores sean los mismos de los vectores de
+44,1 kHz con los que se verificó el hardware y que todos quepan en los 18
+bits de COEF_DATA; y que los vectores de la prueba en la placa
+(tests/hex-dsp/vectores_dsp.h) estén al día.
 
 Uso:
     pytest dsp -v
@@ -15,7 +17,14 @@ import pytest
 from filter_config import FILTER_NAMES
 from fixed_coefficients import COEF_BITS
 from fixed_point import fits, from_hex, to_unsigned
-from generate_c_header import FIRMWARE_FS, HEADER_PATH, NUM_COEF, header_text
+from generate_c_header import (
+    FIRMWARE_FS,
+    HEADER_PATH,
+    NUM_COEF,
+    VECTORS_HEADER_PATH,
+    header_text,
+    vectors_header_text,
+)
 from generate_vectors import VECTORS_DIR
 
 
@@ -49,3 +58,9 @@ def test_bits_que_recibe_el_hardware(index, name):
     for value, line in zip(table_values()[index], lines):
         assert fits(value, COEF_BITS)
         assert to_unsigned(value, 32) & ((1 << COEF_BITS) - 1) == int(line, 16)
+
+
+def test_vectores_al_dia():
+    assert VECTORS_HEADER_PATH.read_text() == vectors_header_text(), (
+        "tests/hex-dsp/vectores_dsp.h no coincide con dsp/vectors/44100: correr "
+        "python dsp/model/generate_c_header.py")

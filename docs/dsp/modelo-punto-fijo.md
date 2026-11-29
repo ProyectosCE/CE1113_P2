@@ -220,11 +220,18 @@ Las pruebas de `dsp/tests/test_vectors.py` recalculan `expected.hex` con el
 modelo a partir del `input.hex` del repositorio: si el modelo o los
 coeficientes cambian sin regenerar los vectores, fallan.
 
+Para el ARM, `python dsp/model/generate_c_header.py` pasa los coeficientes y
+los vectores de 44,1 kHz a dos encabezados de C:
+`Reproductor/sw/reproductor/coeficientes_dsp.h` (la tabla que carga el
+firmware) y `tests/hex-dsp/vectores_dsp.h` (la prueba bit a bit en la placa).
+Se regeneran después de los vectores; `dsp/tests/test_c_header.py` revisa
+que estén al día ([integracion-soc.md](integracion-soc.md)).
+
 ---
 
 ## 8. Verificación del modelo
 
-`pytest dsp` ejecuta 336 pruebas. Las de esta fase revisan:
+`pytest dsp` ejecuta 344 pruebas. Las del modelo revisan:
 
 | Archivo | Qué verifica |
 |---|---|
@@ -232,6 +239,7 @@ coeficientes cambian sin regenerar los vectores, fallan.
 | `test_fixed_coefficients.py` | rango de 18 bits, relaciones de diseño exactas, estabilidad y respuesta tras cuantizar |
 | `test_fixed_model.py` | cercanía al flotante (≤ 1 LSB con 24 bits), identidad y bypass exactos, saturación sin "dar la vuelta", acumulador sin desborde con entradas extremas, retorno exacto a 0 en silencio, canales independientes |
 | `test_vectors.py` | vectores completos, en formato correcto y coincidentes con el modelo actual |
+| `test_c_header.py` | encabezados de C del ARM al día, iguales a los vectores de 44,1 kHz y con los bits que recibe `COEF_DATA` |
 
 ---
 
@@ -247,6 +255,7 @@ python dsp/model/fixed_model.py                 # demostración del modelo
 python dsp/model/measure_fixed.py               # medición de 16 contra 24 bits
 python dsp/model/measure_fixed.py --wav dsp/audio/cancion.wav   # escuchar el modelo
 python dsp/model/generate_vectors.py            # regenerar los vectores
+python dsp/model/generate_c_header.py           # regenerar los encabezados de C del ARM
 ```
 
 | Archivo | Contenido |
@@ -256,4 +265,5 @@ python dsp/model/generate_vectors.py            # regenerar los vectores
 | `dsp/model/fixed_model.py` | modelo bit-exacto: etapa, cascada, bypass y realimentación del error |
 | `dsp/model/measure_fixed.py` | medición de error y SNR; filtrado de WAV con el modelo |
 | `dsp/model/generate_vectors.py` | generador de los vectores de prueba |
+| `dsp/model/generate_c_header.py` | encabezados de C: coeficientes del firmware y vectores de la prueba en la placa |
 | `dsp/vectors/` | vectores de prueba para el testbench |
