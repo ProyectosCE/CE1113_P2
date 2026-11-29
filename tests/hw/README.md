@@ -120,12 +120,23 @@ ONDAS=1 scripts/hw/docker.sh pytest tests/hw/cocotb     # graba sim_build/ondas/
 
 ### Resultados
 
-Corrida del 2026-11-28: **23 de 23 pruebas pasan** (47 s de simulación, 54 s con la compilación).
-Son 44 400 muestras de los vectores y 12 400 de ruido estéreo, todas iguales al modelo bit-exacto,
-más las pruebas de tiempos ciclo a ciclo.
+Corrida del 2026-11-29 (versión `0x03`, 8 etapas): **39 de 39 pruebas pasan** (198 s de
+simulación, 211 s con la compilación; 101,5 ms de tiempo simulado). Son 81 400 muestras de los
+vectores (22 casos de 3700) y 22 600 de ruido estéreo, todas iguales al modelo bit-exacto, más las
+pruebas de tiempos ciclo a ciclo.
 
 Para comprobar que las pruebas detectan errores se rompió el RTL a propósito (una rotura a la vez,
 deshecha después):
+
+| Rotura en `dsp_filter.sv` | Resultado | Pruebas que fallaron |
+|---|---|---|
+| La FSM termina en la etapa 2 (`etapa == 3'd2`), como la versión de 3 etapas | 23 de 39 pasan | 9 de los 10 vectores del ecualizador de 5 bandas (pasa `eq5_ninguna`, que es todo identidad), `estereo_aleatorio` con el ecualizador de 5 bandas (las 3 configuraciones), `cambio_de_filtro`, `tiempos_filtro`, `descarte_data_in` y `ultima_etapa` |
+| SATURO no cuenta la saturación de la salida final | 35 de 39 pasan | `estereo_aleatorio` con el pasa-altos, `cambio_de_filtro`, `carga_coeficiente` y `saturo_salida_final` |
+
+La primera rotura no la detectan los 12 vectores de los modos de SW[1:0], porque en ellos las
+etapas 3 a 7 son identidad; por eso hacen falta los casos del ecualizador de 5 bandas.
+
+En la versión `0x02` (corrida del 2026-11-28, 23 pruebas) se hicieron estas otras roturas:
 
 | Rotura en `dsp_filter.sv` | Pruebas que fallaron |
 |---|---|
@@ -134,8 +145,8 @@ deshecha después):
 | Los dos canales comparten el estado (`canal_act <= 1'b0`) | `estereo_aleatorio` y `cambio_de_filtro`; los vectores (solo canal 0) pasan |
 | Escribir COEF_DATA no borra el estado | `carga_coeficiente` |
 
-La segunda rotura no la detecta el testbench de Questa, porque en sus filtros de prueba `a1` y
-`a2` valen 0; la tercera y la cuarta tampoco las detectan los vectores.
+La segunda no la detecta el testbench de Questa, porque en sus filtros de prueba `a1` y `a2` valen
+0; la tercera y la cuarta tampoco las detectan los vectores.
 
 ### Formas de onda
 
@@ -143,24 +154,24 @@ Capturas de GTKWave de `sim_build/ondas/dump.fst` (pruebas `tiempos_filtro` y `t
 `estado`: 0 = REPOSO, 1 = MAC, 2 = CIERRE_ETAPA, 3 = SALIDA. Coinciden con los diagramas de las
 secciones 10.1 y 10.3 de la [especificación](../../docs/dsp/especificacion-modulo.md).
 
-**Una muestra con el filtro** (identidad, 1000 → 1000): la escritura de DATA_IN se acepta en el
-flanco de 120 ns; OCUPADO dura 19 ciclos, en los que `etapa` va de 0 a 2 y `paso` de 0 a 4 en cada
-una, con un ciclo de CIERRE_ETAPA entre etapas y SALIDA al final; LISTO sube y DATA_OUT toma el
-resultado 20 ciclos (400 ns) después.
+**Una muestra con el filtro** (identidad en las 8 etapas, 1000 → 1000): la escritura de DATA_IN
+se acepta en el flanco de 120 ns; OCUPADO dura 49 ciclos, en los que `etapa` va de 0 a 7 y `paso`
+de 0 a 4 en cada una, con un ciclo de CIERRE_ETAPA entre etapas y SALIDA al final; LISTO sube y
+DATA_OUT toma el resultado 50 ciclos (1000 ns) después, en 1120 ns.
 
 ![Procesamiento con el filtro](../../docs/dsp/img/ondas-procesamiento.png)
 
-**Una muestra en bypass** (1234 → 1234): la escritura se acepta en el flanco de 640 ns, la FSM pasa
-directo a SALIDA y LISTO sube con DATA_OUT = 1234 dos ciclos (40 ns) después.
+**Una muestra en bypass** (1234 → 1234): la escritura se acepta en el flanco de 1240 ns, la FSM
+pasa directo a SALIDA y LISTO sube con DATA_OUT = 1234 dos ciclos (40 ns) después, en 1260 ns.
 
 ![Procesamiento en bypass](../../docs/dsp/img/ondas-bypass.png)
 
 ## Resultados
 
-Simulación del 2026-11-28 con Questa Altera Starter FPGA Edition 2025.2 (`tests/hw/sim.sh todos`)
-y lint con Verilator 5.040 (`scripts/hw/docker.sh lint`):
+Simulación del 2026-11-29 con Questa Altera Starter FPGA Edition 2025.2 (`tests/hw/sim.sh todos`)
+y lint con Verilator 5.020, la misma versión del CI (`scripts/hw/docker.sh lint`):
 
 | Módulo | Casos | Questa | Lint |
 |---|---|---|---|
 | `hex_ctrl` | 8 | OK, 0 errores y 0 avisos | OK |
-| `dsp_filter` (versión `0x02`) | 12 | OK, 0 errores y 0 avisos | OK |
+| `dsp_filter` (versión `0x03`) | 16 | OK, 0 errores y 0 avisos | OK |
