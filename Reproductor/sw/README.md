@@ -105,6 +105,9 @@ Al cargar por JTAG no corre ningún preloader, así que el firmware hace lo que 
   un acceso desalineado (gcc junta lecturas de bytes) da *data abort*.
 - La consola por JTAG UART es lenta: imprimir mucho mientras suena vacía la cola de audio y se
   oyen pausas. Imprima solo en eventos (botones, cambio de canción).
+- Sin consola abierta el programa funciona igual: `uart_putc` detecta que nadie lee el FIFO y
+  descarta los caracteres sin esperar. Al abrir `make consola` vuelve a imprimir (lo anterior se
+  pierde).
 
 ## Memoria
 
