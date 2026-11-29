@@ -39,8 +39,10 @@ Por cada muestra, la MAC acumula en este orden exacto:
 Cascada
 - La entrada de 16 bits se extiende al formato interno (desplazamiento a la
   izquierda de state_bits - 16 bits, sin pérdida).
-- Se procesan las 3 etapas en orden; la salida de una es la entrada de la
-  siguiente.
+- Se procesan todas las etapas en orden; la salida de una es la entrada de
+  la siguiente. El hardware procesa HW_STAGES = 8: las 3 del filtro de
+  SW[1:0] y las 5 del ecualizador de 5 bandas (build_fixed_chain). El
+  modelo acepta cualquier cantidad de etapas.
 - La salida final se redondea y satura de vuelta a 16 bits.
 - Bypass: la muestra sale igual a la entrada y el estado no se modifica.
 - Reinicio: x, y y el residuo de todas las etapas vuelven a 0.
@@ -54,7 +56,8 @@ import time
 
 import numpy as np
 
-from fixed_coefficients import FixedBiquad, build_fixed_filters
+from filter_config import EQ5, EQ5_STAGES
+from fixed_coefficients import FixedBiquad, build_fixed_chain, build_fixed_filters
 from fixed_point import COEF_FORMAT, SAMPLE_FORMAT, check_fits, round_shift, saturate
 
 SAMPLE_BITS = SAMPLE_FORMAT.total_bits     # 16
@@ -230,3 +233,21 @@ if __name__ == "__main__":
     elapsed = time.perf_counter() - start
     print(f"\n1 s de audio mono por el ecualizador: {elapsed:.1f} s de cálculo, "
           f"{saturations} saturaciones")
+
+    # Cadena de 8 etapas del hardware
+    chain_off = build_fixed_chain(fs, "equalizer")
+    same, _ = process_fixed(burst, chain_off)
+    three, _ = process_fixed(burst, filters["equalizer"])
+    print(f"\nCadena de 8 etapas con el EQ5 apagado igual a las 3 del ecualizador: "
+          f"{bool(np.array_equal(same, three))}")
+
+    print("Ganancia medida en punto fijo de cada banda del EQ5 sola (seno de amplitud 0.5):")
+    for index, f0 in enumerate(EQ5["bands_hz"]):
+        bands = tuple(i == index for i in range(EQ5_STAGES))
+        chain = build_fixed_chain(fs, "bypass", bands)
+        sine = np.round(0.5 * np.sin(2 * np.pi * f0 * t) * 32768).astype(np.int16)
+        out, _ = process_fixed(sine, chain)
+        steady = slice(fs // 2, fs)   # segundo medio: sin el transitorio
+        gain = 20 * np.log10(np.sqrt(np.mean(out[steady].astype(float) ** 2))
+                             / np.sqrt(np.mean(sine[steady].astype(float) ** 2)))
+        print(f"  {f0:>5.0f} Hz: {gain:+.2f} dB")
