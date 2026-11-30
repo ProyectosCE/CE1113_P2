@@ -187,20 +187,22 @@ static int muestra_bt(int16_t *izq, int16_t *der)
     bt_uart_procesar();
     bt_aplicar_metadatos();
 
-    /* Pedir bloque PCM cuando haya espacio suficiente en el buffer circular */
+    /* Mantener una sola peticion en vuelo. Al llegar un bloque completo se habilita
+     * la siguiente; nunca repetir R solamente porque el buffer siga vacio. */
     if (!bt_peticion_activa && !bt_uart_audio_fin() &&
-        bt_uart_audio_libre() >= BT_BLOQUE_PEDIDO + 64u) {
+        bt_uart_audio_libre() >= BT_BLOQUE_PEDIDO) {
         bt_uart_enviar_cmd('R');
         bt_peticion_activa = 1;
-    } else if (bt_uart_audio_disponible() >= BT_BLOQUE_PEDIDO || bt_uart_audio_fin()) {
+    } else if (bt_peticion_activa &&
+               (bt_uart_audio_disponible() >= BT_BLOQUE_PEDIDO || bt_uart_audio_fin())) {
         bt_peticion_activa = 0;
     }
 
     while (remuestreo_necesita(&rs)) {
         uint8_t b;
         if (!bt_uart_leer_muestra(&b)) {
-            bt_peticion_activa = 0;
             if (bt_uart_audio_fin()) {
+                bt_peticion_activa = 0;
                 bt_uart_limpiar_fin();
                 estado = PLAYER_DETENIDO;
                 abierta = 0;
@@ -209,7 +211,7 @@ static int muestra_bt(int16_t *izq, int16_t *der)
             }
             return 0;
         }
-        int16_t m = (int16_t)(((int16_t)b - 128) << 8);
+        int16_t m = (int16_t)(((int32_t)b - 128) * 256);
         remuestreo_entrada(&rs, m, m);
     }
     remuestreo_salida(&rs, izq, der);
