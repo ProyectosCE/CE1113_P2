@@ -37,11 +37,22 @@ Por cada muestra, la MAC acumula en este orden exacto:
   El residuo se guarda aunque la salida se haya saturado.
 
 Cascada
-- La entrada de 16 bits se extiende al formato interno (desplazamiento a la
-  izquierda de state_bits - 16 bits, sin pérdida).
-- Se procesan las 3 etapas en orden; la salida de una es la entrada de la
-  siguiente.
-- La salida final se redondea y satura de vuelta a 16 bits.
+- Margen entre etapas: el estado se usa con HEADROOM_BITS = 2 bits de margen
+  sobre la escala completa del audio. La entrada de 16 bits se extiende al
+  formato interno desplazándola state_bits - 16 - HEADROOM_BITS bits a la
+  izquierda (6 con estado de 24 bits, sin pérdida), así que una muestra a
+  escala completa vale 0.25 en Q1.23 y las etapas intermedias pueden llegar
+  hasta 4 veces la escala completa sin saturar. Hace falta porque un filtro
+  que solo atenúa en frecuencia puede dar picos mayores que la entrada en el
+  tiempo (los peaking del EQ5 llegan a 2 veces).
+- Se procesan todas las etapas en orden; la salida de una es la entrada de
+  la siguiente. El hardware procesa HW_STAGES = 8: las 3 del filtro de
+  SW[1:0] y las 5 del ecualizador de 5 bandas (build_fixed_chain). El
+  modelo acepta cualquier cantidad de etapas.
+- La salida final se redondea (los mismos 6 bits) y satura a 16 bits.
+- Saturaciones: se cuentan las de cada etapa y las de la salida final; con
+  el margen, casi siempre son de la salida final (la salida ideal no cabe en
+  16 bits).
 - Bypass: la muestra sale igual a la entrada y el estado no se modifica.
 - Reinicio: x, y y el residuo de todas las etapas vuelven a 0.
 - Cargar coeficientes nuevos (cambiar de filtro) reinicia el estado a cero.
@@ -54,7 +65,8 @@ import time
 
 import numpy as np
 
-from fixed_coefficients import FixedBiquad, build_fixed_filters
+from filter_config import EQ5, EQ5_STAGES
+from fixed_coefficients import FixedBiquad, build_fixed_chain, build_fixed_filters
 from fixed_point import COEF_FORMAT, SAMPLE_FORMAT, check_fits, round_shift, saturate
 
 SAMPLE_BITS = SAMPLE_FORMAT.total_bits     # 16
@@ -65,6 +77,14 @@ COEF_FRAC = COEF_FORMAT.frac_bits          # 15
 # 16 bits); con 16 bits el ecualizador pierde hasta 14 dB de SNR.
 DEFAULT_STATE_BITS = 24                   # precisión entre etapas (16 o 24)
 RESIDUE_BITS = COEF_FRAC                   # el residuo de redondear 15 bits cabe en 15
+# Margen entre etapas sobre la escala completa del audio (factor 2^2 = 4).
+# Decidido en la Fase 8: sin margen, el EQ5 saturaba por dentro con
+# entradas fuertes aunque la salida ideal cupiera en 16 bits.
+HEADROOM_BITS = 2
+
+def headroom_bits_for(state_bits: int) -> int:
+    """Margen que se usa con una precisión dada (con 16 bits no hay espacio)."""
+    return min(HEADROOM_BITS, state_bits - SAMPLE_BITS)
 
 def datapath_widths(state_bits: int) -> dict[str, int]:
     """Anchos de bits de la ruta de datos para una precisión interna dada."""
@@ -135,14 +155,21 @@ class FixedBiquadCascade:
             raise ValueError(f"state_bits debe ser al menos {SAMPLE_BITS}")
         self.state_bits = state_bits
         self.error_feedback = error_feedback
-        self.extra_bits = state_bits - SAMPLE_BITS
+        self.headroom_bits = headroom_bits_for(state_bits)
+        self.extra_bits = state_bits - SAMPLE_BITS - self.headroom_bits
+        self.output_saturations = 0
         self.bypass = False
         self.load_coefficients(stages)
 
     def load_coefficients(self, stages: list[FixedBiquad]) -> None:
-        """Carga coeficientes nuevos y reinicia el estado (cambio de filtro)."""
+        """Carga coeficientes nuevos y reinicia el estado (cambio de filtro).
+
+        También vuelven a 0 las cuentas de saturación, de las etapas y de la salida: en el
+        hardware escribir COEF_DATA borra STATUS.SATURO.
+        """
         self.stages = [FixedBiquadStage(c, self.state_bits, self.error_feedback)
                        for c in stages]
+        self.output_saturations = 0
 
     def reset(self) -> None:
         for stage in self.stages:
@@ -150,8 +177,8 @@ class FixedBiquadCascade:
 
     @property
     def saturations(self) -> int:
-        """Cantidad de veces que se saturó alguna etapa (bit de overflow)."""
-        return sum(stage.saturations for stage in self.stages)
+        """Veces que se saturó alguna etapa o la salida final (bit SATURO)."""
+        return sum(stage.saturations for stage in self.stages) + self.output_saturations
 
     def process_sample(self, sample: int) -> int:
         """Procesa una muestra de 16 bits y devuelve la salida de 16 bits."""
@@ -162,7 +189,11 @@ class FixedBiquadCascade:
         value = sample << self.extra_bits
         for stage in self.stages:
             value = stage.process(value)
-        return saturate(round_shift(value, self.extra_bits), SAMPLE_BITS)
+        rounded = round_shift(value, self.extra_bits)
+        out = saturate(rounded, SAMPLE_BITS)
+        if out != rounded:
+            self.output_saturations += 1
+        return out
 
 # Procesamiento de bloques (mono o estéreo)
 def process_fixed(
@@ -230,3 +261,32 @@ if __name__ == "__main__":
     elapsed = time.perf_counter() - start
     print(f"\n1 s de audio mono por el ecualizador: {elapsed:.1f} s de cálculo, "
           f"{saturations} saturaciones")
+
+    # Cadena de 8 etapas del hardware
+    chain_off = build_fixed_chain(fs, "equalizer")
+    same, _ = process_fixed(burst, chain_off)
+    three, _ = process_fixed(burst, filters["equalizer"])
+    print(f"\nCadena de 8 etapas con el EQ5 apagado igual a las 3 del ecualizador: "
+          f"{bool(np.array_equal(same, three))}")
+
+    print("Ganancia medida en punto fijo de cada banda del EQ5 sola (seno de amplitud 0.5):")
+    for index, f0 in enumerate(EQ5["bands_hz"]):
+        bands = tuple(i == index for i in range(EQ5_STAGES))
+        chain = build_fixed_chain(fs, "bypass", bands)
+        sine = np.round(0.5 * np.sin(2 * np.pi * f0 * t) * 32768).astype(np.int16)
+        out, _ = process_fixed(sine, chain)
+        steady = slice(fs // 2, fs)   # segundo medio: sin el transitorio
+        gain = 20 * np.log10(np.sqrt(np.mean(out[steady].astype(float) ** 2))
+                             / np.sqrt(np.mean(sine[steady].astype(float) ** 2)))
+        print(f"  {f0:>5.0f} Hz: {gain:+.2f} dB")
+
+    # Margen entre etapas: cuadrada fuerte por las 5 bandas
+    square = np.round(0.99 * np.sign(np.sin(2 * np.pi * 1000 * t)) * 32767).astype(np.int16)
+    chain = build_fixed_chain(fs, "bypass", (True,) * EQ5_STAGES)
+    cascade = FixedBiquadCascade(chain)
+    for s in square.tolist():
+        cascade.process_sample(s)
+    stage_sats = sum(stage.saturations for stage in cascade.stages)
+    print(f"\nCuadrada de 1 kHz y amplitud 0.99 por el EQ5 completo, margen de "
+          f"{cascade.headroom_bits} bits: {stage_sats} saturaciones en las etapas, "
+          f"{cascade.output_saturations} en la salida")

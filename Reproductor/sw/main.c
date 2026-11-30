@@ -2,9 +2,9 @@
  * Reproductor de audio - DE1-SoC o DE10-Standard, HPS en bare metal.
  *
  * Esqueleto de la aplicacion: inicializa todos los perifericos y corre el lazo principal
- * (botones -> player, switches -> filtro, ADC -> volumen, audio, interfaz). La fuente de audio
- * son los .wav de la SD (player.c); si la SD no responde o no tiene .wav, suena un tono de
- * prueba (tono.c).
+ * (botones -> player, switches -> filtro y ecualizador de 5 bandas, ADC -> volumen, audio,
+ * interfaz). La fuente de audio son los .wav de la SD (player.c); si la SD no responde o no tiene
+ * .wav, suena un tono de prueba (tono.c).
  */
 #include <stdint.h>
 
@@ -15,12 +15,10 @@
 #include "hex.h"
 #include "hps.h"
 #include "jtag_uart.h"
-#include "placa.h"
 #include "keys.h"
 #include "placa.h"
 #include "sdmmc.h"
 #include "switches.h"
-// Extra BlueTooth UART
 #include "bt_uart.h"
 
 #include "fat.h"
@@ -67,7 +65,6 @@ int main(void)
     adc_iniciar();
     ui_iniciar();
     filtros_iniciar();
-    // Extra BlueTooth UART
     bt_uart_iniciar();
 
     informar("hex_ctrl", hex_id() == 0x4E58u);
@@ -94,14 +91,18 @@ int main(void)
         uint32_t sw = switches_leer();
         player_fuente_bt((int)((sw >> 9) & 1u));
         player_eventos(keys_eventos() | bt_uart_eventos());
-        filtros_seleccionar((filtro_t)(sw & 0x3u));
+        filtros_actualizar(sw);                 /* SW[1:0] filtro, SW2-SW7 ecualizador */
         volumen_desde_adc(adc_leer(0));
 
         /* Audio: llenar la cola del codec (la interrupcion la pasa al FIFO) */
         for (uint32_t libre = audio_espacio(); libre > 0; --libre) {
             int16_t izq = 0, der = 0;
-            if (player_estado() == PLAYER_REPRODUCIENDO && player_muestra(&izq, &der))
-                player_muestra_enviada();
+            if (player_estado() == PLAYER_REPRODUCIENDO) {
+                if (player_muestra(&izq, &der))
+                    player_muestra_enviada();
+                else if (player_modo_bt())
+                    break;  /* esperar datos Bluetooth sin encolar silencio por adelantado */
+            }
             izq = volumen_aplicar(filtros_procesar(izq, 0));
             der = volumen_aplicar(filtros_procesar(der, 1));
             audio_escribir(izq, der);

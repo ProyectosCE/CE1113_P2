@@ -20,7 +20,7 @@ STATUS_LISTO = 1 << 0
 STATUS_OCUPADO = 1 << 1
 STATUS_SATURO = 1 << 2
 
-NUM_COEF = 15
+NUM_COEF = 40       # 8 etapas x (b0 b1 b2 a1 a2)
 PERIODO_NS = 20     # 50 MHz, el reloj del puente lightweight
 ESPERA_MAX = 100    # ciclos máximos esperando LISTO
 
@@ -81,7 +81,7 @@ class DspFilter:
         return self.dut.avs_readdata.value.to_unsigned()
 
     async def cargar_coeficientes(self, coefs):
-        """Carga los 15 coeficientes Q3.15 (enteros con signo); también borra el estado."""
+        """Carga los 40 coeficientes Q3.15 (enteros con signo); también borra el estado."""
         assert len(coefs) == NUM_COEF, f"se esperaban {NUM_COEF} coeficientes"
         for i, c in enumerate(coefs):
             await self.escribir(COEF_IDX, i)
@@ -91,7 +91,7 @@ class DspFilter:
         """Procesa una muestra como el driver del ARM: CTRL, DATA_IN, esperar LISTO, DATA_OUT.
 
         Devuelve (salida, ciclos). `ciclos` cuenta los flancos de subida desde el que acepta
-        DATA_IN (el primero) hasta el que pone LISTO en 1: 20 con el filtro y 2 en bypass. Se mide
+        DATA_IN (el primero) hasta el que pone LISTO en 1: 50 con el filtro y 2 en bypass. Se mide
         con la señal interna `listo` para que sea exacto; DATA_OUT se lee por el bus.
         """
         await self.escribir(CTRL, (CTRL_EN if en else 0) | (CTRL_CANAL if canal else 0))

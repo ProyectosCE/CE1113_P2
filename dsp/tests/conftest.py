@@ -7,7 +7,15 @@ acerque a 1, más delicada será la etapa al pasarla a punto fijo.
 
 import numpy as np
 
-from filter_config import FILTER_NAMES, IDENTITY, SAMPLE_RATES, build_filters
+from filter_config import (
+    EQ5_SAMPLE_RATE,
+    EQ5_STAGES,
+    FILTER_NAMES,
+    IDENTITY,
+    SAMPLE_RATES,
+    build_eq5,
+    build_filters,
+)
 
 
 def pytest_terminal_summary(terminalreporter):
@@ -23,3 +31,9 @@ def pytest_terminal_summary(terminalreporter):
                 radius = max(abs(np.roots(stage.a)))
                 note = "  <- cerca del límite" if radius > 0.95 else ""
                 write(f"{fs:>8}  {name:<10}  {number:>5}  {radius:>8.4f}{note}")
+
+    # Ecualizador de 5 bandas: solo existe a 44,1 kHz
+    for number, stage in enumerate(build_eq5(EQ5_SAMPLE_RATE, (True,) * EQ5_STAGES)):
+        radius = max(abs(np.roots(stage.a)))
+        note = "  <- cerca del límite" if radius > 0.95 else ""
+        write(f"{EQ5_SAMPLE_RATE:>8}  {'eq5':<10}  {number:>5}  {radius:>8.4f}{note}")

@@ -10,7 +10,7 @@
 #define DSP_INFO        (DSP_BASE + 0x18u)
 
 #define DSP_ID          0xD5F1u
-#define DSP_VERSION     0x02u
+#define DSP_VERSION     0x03u   /* cascada de 8 biquads con margen entre etapas */
 
 #define CTRL_EN         (1u << 0)
 #define CTRL_LIMPIAR    (1u << 1)

@@ -60,6 +60,7 @@ static void bt_aplicar_metadatos(void)
     remuestreo_iniciar(&rs, wav.frecuencia);
     abierta = 1;
     bt_peticion_activa = 0;
+    bt_uart_limpiar_fin();
     ++cambios;
     bt_uart_enviar_estado((uint8_t)estado, (uint8_t)cancion, (uint16_t)segundos);
 }
@@ -172,10 +173,11 @@ static int muestra_bt(int16_t *izq, int16_t *der)
     bt_aplicar_metadatos();
 
     /* Pedir bloque PCM cuando haya espacio suficiente en el buffer circular */
-    if (!bt_peticion_activa && bt_uart_audio_libre() >= BT_BLOQUE_PEDIDO + 64u) {
+    if (!bt_peticion_activa && !bt_uart_audio_fin() &&
+        bt_uart_audio_libre() >= BT_BLOQUE_PEDIDO + 64u) {
         bt_uart_enviar_cmd('R');
         bt_peticion_activa = 1;
-    } else if (bt_uart_audio_disponible() >= BT_BLOQUE_PEDIDO) {
+    } else if (bt_uart_audio_disponible() >= BT_BLOQUE_PEDIDO || bt_uart_audio_fin()) {
         bt_peticion_activa = 0;
     }
 
@@ -183,6 +185,13 @@ static int muestra_bt(int16_t *izq, int16_t *der)
         uint8_t b;
         if (!bt_uart_leer_muestra(&b)) {
             bt_peticion_activa = 0;
+            if (bt_uart_audio_fin()) {
+                bt_uart_limpiar_fin();
+                estado = PLAYER_DETENIDO;
+                abierta = 0;
+                bt_uart_enviar_estado((uint8_t)estado, (uint8_t)cancion,
+                                      (uint16_t)segundos);
+            }
             return 0;
         }
         int16_t m = (int16_t)(((int16_t)b - 128) << 8);
@@ -257,6 +266,7 @@ void player_fuente_bt(int activo)
         bt_uart_enviar_cmd('I');
         bt_uart_enviar_estado((uint8_t)estado, (uint8_t)cancion, 0u);
     } else {
+        bt_uart_enviar_cmd('O');
         int n = fat_contar_wav();
         usa_sd = n > 0;
         total = usa_sd ? (uint32_t)n : total_fallback;

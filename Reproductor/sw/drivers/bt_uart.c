@@ -22,6 +22,7 @@
 
 static uint8_t audio_buf[AUDIO_BUF_TAM];
 static uint32_t audio_head, audio_tail;
+static int audio_fin;
 
 static uint32_t eventos_pendientes;
 
@@ -29,7 +30,7 @@ static uint32_t eventos_pendientes;
 static uint8_t rx_estado;
 static uint8_t rx_tipo;
 static uint8_t rx_len;
-static uint8_t rx_pos;
+static uint16_t rx_pos;
 static uint8_t rx_payload[PAYLOAD_MAX];
 
 /* Metadatos actuales */
@@ -85,6 +86,7 @@ static void copiar_cstr(char *dst, uint32_t max_dst, const uint8_t *src, uint32_
 static void aplicar_trama(void)
 {
     if (rx_tipo == BT_RX_META && rx_len >= 6u) {
+        audio_fin = 0;
         meta_cancion = rx_payload[0];
         meta_total = rx_payload[1] ? rx_payload[1] : 1u;
         meta_duracion = (uint16_t)(rx_payload[2] | ((uint16_t)rx_payload[3] << 8));
@@ -98,6 +100,7 @@ static void aplicar_trama(void)
         copiar_cstr(meta_album, sizeof meta_album, rx_payload, &idx, rx_len);
         meta_valida = 1;
     } else if (rx_tipo == BT_RX_AUDIO) {
+        audio_fin = 0;
         for (uint32_t i = 0; i < rx_len; ++i) {
             uint32_t sig = (audio_head + 1u) & AUDIO_BUF_MASK;
             if (sig == audio_tail)
@@ -107,12 +110,15 @@ static void aplicar_trama(void)
         }
     } else if (rx_tipo == BT_RX_EVENTO && rx_len >= 1u) {
         eventos_pendientes |= rx_payload[0];
+    } else if (rx_tipo == BT_RX_FIN) {
+        audio_fin = 1;
     }
 }
 
 void bt_uart_iniciar(void)
 {
     audio_head = audio_tail = 0;
+    audio_fin = 0;
     eventos_pendientes = 0;
     rx_estado = 0;
     meta_valida = 0;
@@ -213,7 +219,11 @@ int bt_uart_leer_muestra(uint8_t *muestra)
 void bt_uart_vaciar_audio(void)
 {
     audio_head = audio_tail = 0;
+    audio_fin = 0;
 }
+
+int bt_uart_audio_fin(void)              { return audio_fin; }
+void bt_uart_limpiar_fin(void)           { audio_fin = 0; }
 
 int bt_uart_hay_meta(void)               { return meta_valida; }
 void bt_uart_limpiar_meta(void)          { meta_valida = 0; }

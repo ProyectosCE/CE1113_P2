@@ -11,6 +11,7 @@
 #define BT_RX_META          0x01u   /* Metadatos de cancion */
 #define BT_RX_AUDIO         0x02u   /* Bloque PCM 8-bit mono */
 #define BT_RX_EVENTO        0x03u   /* Comando remoto (KEY_*) */
+#define BT_RX_FIN           0x04u   /* Fin del stream actual */
 
 void bt_uart_iniciar(void);
 void bt_uart_enviar_cmd(uint8_t cmd);
@@ -27,6 +28,8 @@ uint32_t bt_uart_audio_disponible(void);
 uint32_t bt_uart_audio_libre(void);
 int bt_uart_leer_muestra(uint8_t *muestra);
 void bt_uart_vaciar_audio(void);
+int bt_uart_audio_fin(void);
+void bt_uart_limpiar_fin(void);
 
 /* Metadatos de la cancion activa enviados por la PC */
 int bt_uart_hay_meta(void);

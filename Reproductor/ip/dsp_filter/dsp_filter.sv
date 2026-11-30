@@ -1,8 +1,10 @@
 // dsp_filter - filtro de audio en hardware propio (esclavo Avalon-MM).
 //
-// Cascada de 3 biquads en Forma Directa I con una MAC secuencial (un solo multiplicador de
-// 24 x 18 bits, 20 ciclos por muestra). Los tres filtros del reproductor (pasa-altos, pasa-banda
-// y ecualizador) son este mismo hardware con distintos coeficientes. Reproduce bit a bit el
+// Cascada de 8 biquads en Forma Directa I con una MAC secuencial (un solo multiplicador de
+// 24 x 18 bits, 50 ciclos por muestra). Etapas 0-2: filtro elegido con SW[1:0] (pasa-altos,
+// pasa-banda o ecualizador de 3 bandas); etapas 3-7: ecualizador de 5 bandas. Todo es este mismo
+// hardware con distintos coeficientes. El estado entre etapas (24 bits) tiene 2 bits de margen:
+// la muestra entra desplazada 6 bits y la salida se redondea 6 bits. Reproduce bit a bit el
 // modelo dsp/model/fixed_model.py. Especificacion: docs/dsp/especificacion-modulo.md
 //
 // Uso desde el ARM, por muestra:
@@ -19,18 +21,18 @@
 //                      bit 2 CANAL  : canal de la proxima muestra (0 = izquierdo, 1 = derecho)
 //   0x04 STATUS    R   bit 0 LISTO  : DATA_OUT tiene el resultado de la ultima muestra escrita
 //                      bit 1 OCUPADO: el filtro esta procesando
-//                      bit 2 SATURO : alguna etapa saturo su salida; queda en 1 hasta que se
-//                                     borra con LIMPIAR o al escribir COEF_DATA
+//                      bit 2 SATURO : alguna etapa o la salida final saturo; queda en 1 hasta
+//                                     que se borra con LIMPIAR o al escribir COEF_DATA
 //   0x08 DATA_IN   W   bits 15:0 muestra de 16 bits con signo; escribirla inicia el
 //                      procesamiento. Si OCUPADO = 1 la escritura se descarta
 //                  R   ultima muestra aceptada, extendida en signo a 32 bits
 //   0x0C DATA_OUT  R   resultado de 16 bits con signo, extendido en signo a 32 bits
-//   0x10 COEF_IDX  RW  bits 7:0 indice del coeficiente (validos: 0 .. 14)
+//   0x10 COEF_IDX  RW  bits 7:0 indice del coeficiente (validos: 0 .. 39)
 //   0x14 COEF_DATA W   bits 17:0 coeficiente Q3.15 que se guarda en coef[COEF_IDX]; con indice
 //                      valido tambien borra el estado de los dos canales y SATURO. Con indice
-//                      de 15 o mas la escritura se ignora
+//                      de 40 o mas la escritura se ignora
 //                  R   coef[COEF_IDX] extendido en signo a 32 bits (0 si el indice no es valido)
-//   0x18 INFO      R   bits 31:16 ID = 0xD5F1, bits 15:8 version = 0x02, bits 7:0 NUM_COEF = 15
+//   0x18 INFO      R   bits 31:16 ID = 0xD5F1, bits 15:8 version = 0x03, bits 7:0 NUM_COEF = 40
 //   0x1C           R   0 (reservado)
 //
 // Coeficientes: indice = etapa*5 + paso, en el orden b0 b1 b2 a1 a2 de cada etapa (el mismo de
@@ -46,15 +48,17 @@ module dsp_filter (
     input  logic [31:0] avs_writedata
 );
 
-    localparam int          NUM_COEF = 15;     // 3 etapas x 5 coeficientes
-    localparam logic [15:0] ID       = 16'hD5F1;
-    localparam logic [7:0]  VERSION  = 8'h02;  // 0x01 = esqueleto, 0x02 = cascada de biquads
+    localparam int          NUM_ETAPAS = 8;
+    localparam int          NUM_COEF   = NUM_ETAPAS * 5;   // 40
+    localparam logic [15:0] ID         = 16'hD5F1;
+    // 0x01 = esqueleto, 0x02 = cascada de 3 biquads, 0x03 = cascada de 8 biquads con margen
+    localparam logic [7:0]  VERSION    = 8'h03;
     localparam logic [7:0]  NCOEF8   = NUM_COEF[7:0];
 
     // Valor de reset del banco: cada etapa es la identidad. Elemento 0 = b0 de la etapa 0.
     localparam logic [4:0][17:0] ETAPA_IDENTIDAD =
         {18'h00000, 18'h00000, 18'h00000, 18'h00000, 18'h08000};   // a2 a1 b2 b1 b0 (b0 = 1.0)
-    localparam logic [NUM_COEF-1:0][17:0] COEF_IDENTIDAD = {3{ETAPA_IDENTIDAD}};
+    localparam logic [NUM_COEF-1:0][17:0] COEF_IDENTIDAD = {NUM_ETAPAS{ETAPA_IDENTIDAD}};
 
     typedef enum logic [2:0] {
         R_CTRL      = 3'd0,
@@ -77,14 +81,14 @@ module dsp_filter (
     logic        [7:0]          coef_idx;
     logic [NUM_COEF-1:0][17:0]  coef;           // banco de coeficientes Q3.15
 
-    logic        coef_valido;     // COEF_IDX apunta a uno de los 15 coeficientes
-    logic [3:0]  idx;             // COEF_IDX recortado para indexar el banco
+    logic        coef_valido;     // COEF_IDX apunta a uno de los 40 coeficientes
+    logic [5:0]  idx;             // COEF_IDX recortado para indexar el banco
     logic [17:0] coef_sel;        // coeficiente que se lee por COEF_DATA
     logic        acepta_dato;     // escritura de DATA_IN que inicia una muestra
     logic        borrar_estado;   // LIMPIAR o COEF_DATA con indice valido
 
     assign coef_valido   = (coef_idx < NCOEF8);
-    assign idx           = coef_idx[3:0];
+    assign idx           = coef_idx[5:0];
     assign coef_sel      = coef[idx];
     assign acepta_dato   = avs_write && (avs_address == R_DATA_IN) && !ocupado;
     assign borrar_estado = avs_write && (((avs_address == R_CTRL) && avs_writedata[1]) ||
@@ -115,8 +119,8 @@ module dsp_filter (
 
     // ---------------- Nucleo: estado del filtro ----------------
     // Historiales y residuo de cada etapa, separados por canal: [canal][etapa]
-    logic [1:0][2:0][23:0] x1, x2, y1, y2;      // Q1.23
-    logic [1:0][2:0][14:0] residuo;             // error de redondeo de la ultima muestra
+    logic [1:0][NUM_ETAPAS-1:0][23:0] x1, x2, y1, y2;   // Q1.23
+    logic [1:0][NUM_ETAPAS-1:0][14:0] residuo;          // error de redondeo de la ultima muestra
 
     typedef enum logic [1:0] {
         REPOSO       = 2'd0,
@@ -126,14 +130,14 @@ module dsp_filter (
     } estado_t;
 
     estado_t            estado;
-    logic [1:0]         etapa;        // etapa en proceso (0 .. 2)
-    logic [1:0]         etapa_sig;    // etapa siguiente (se usa en CIERRE_ETAPA si etapa < 2)
+    logic [2:0]         etapa;        // etapa en proceso (0 .. 7)
+    logic [2:0]         etapa_sig;    // etapa siguiente (se usa en CIERRE_ETAPA si etapa < 7)
     logic [2:0]         paso;         // producto en proceso: 0 b0*x, 1 b1*x1, 2 b2*x2, 3 a1*y1, 4 a2*y2
     logic               canal_act;    // canal de la muestra en proceso
     logic signed [23:0] x;            // entrada de la etapa en proceso (Q1.23)
     logic signed [47:0] acc;          // acumulador de la MAC
 
-    assign etapa_sig = etapa + 2'd1;
+    assign etapa_sig = etapa + 3'd1;
 
     // Residuo de 15 bits extendido en signo al ancho del acumulador
     function automatic logic signed [47:0] extender(input logic [14:0] r);
@@ -142,7 +146,7 @@ module dsp_filter (
 
     // ---------------- Nucleo: ruta de datos (combinacional) ----------------
     logic signed [23:0] operando;     // operando del multiplicador segun paso
-    logic        [3:0]  idx_mac;      // coeficiente de la MAC: etapa*5 + paso
+    logic        [5:0]  idx_mac;      // coeficiente de la MAC: etapa*5 + paso (0 .. 39)
     logic signed [17:0] coef_mac;
     logic signed [41:0] producto;     // 24 x 18 bits
     logic signed [47:0] producto_ext;
@@ -150,8 +154,9 @@ module dsp_filter (
     logic signed [32:0] q;            // acc redondeado a 15 bits de fraccion, sin saturar
     logic               satura;       // q no cabe en 24 bits
     logic signed [23:0] y;            // salida de la etapa: q saturado a 24 bits
-    logic        [24:0] x_red;        // x + 2^7 en 25 bits (redondeo de 24 a 16 bits)
-    logic        [16:0] r_sal;        // x redondeado, sin saturar
+    logic        [24:0] x_red;        // x + 2^5 en 25 bits (redondeo de 6 bits)
+    logic        [18:0] r_sal;        // x redondeado, sin saturar
+    logic               satura_sal;   // r_sal no cabe en 16 bits
     logic signed [15:0] salida;       // resultado final saturado a 16 bits
 
     always_comb begin
@@ -164,7 +169,7 @@ module dsp_filter (
         endcase
     end
 
-    assign idx_mac      = {2'b00, etapa} * 4'd5 + {1'b0, paso};
+    assign idx_mac      = {3'b000, etapa} * 6'd5 + {3'b000, paso};
     assign coef_mac     = coef[idx_mac];
     assign producto     = 42'(operando) * 42'(coef_mac);   // el producto completo cabe en 42 bits
     assign producto_ext = $signed({{6{producto[41]}}, producto});
@@ -176,13 +181,15 @@ module dsp_filter (
     assign satura  = (q[32:23] != {10{q[23]}});
     assign y       = !satura ? q[23:0] : (q[32] ? 24'sh800000 : 24'sh7FFFFF);
 
-    // Salida: (x + 2^7) >>> 8 saturado a 16 bits. Con x = muestra*256 (bypass) da la muestra exacta
-    assign x_red  = {x[23], x} + 25'd128;
-    assign r_sal  = x_red[24:8];
-    assign salida = (r_sal[16] == r_sal[15]) ? r_sal[15:0] : (r_sal[16] ? 16'sh8000 : 16'sh7FFF);
+    // Salida: (x + 2^5) >>> 6 saturado a 16 bits (los 2 bits de arriba son el margen). Con
+    // x = muestra*64 (bypass) da la muestra exacta y nunca satura
+    assign x_red      = {x[23], x} + 25'd32;
+    assign r_sal      = x_red[24:6];
+    assign satura_sal = (r_sal[18:15] != {4{r_sal[15]}});
+    assign salida     = !satura_sal ? r_sal[15:0] : (r_sal[18] ? 16'sh8000 : 16'sh7FFF);
 
     // ---------------- Nucleo: FSM y registros de control ----------------
-    // REPOSO -> MAC (5 ciclos) -> CIERRE_ETAPA, tres veces, -> SALIDA: 20 ciclos por muestra.
+    // REPOSO -> MAC (5 ciclos) -> CIERRE_ETAPA, ocho veces, -> SALIDA: 50 ciclos por muestra.
     // En bypass (EN = 0): REPOSO -> SALIDA, 2 ciclos, sin tocar el estado.
     // En el mismo flanco en que se acepta DATA_IN, LISTO baja y OCUPADO sube (asi una lectura
     // de STATUS justo despues de la escritura nunca ve el LISTO de la muestra anterior).
@@ -201,7 +208,7 @@ module dsp_filter (
         end else begin
             if (borrar_estado)
                 saturo <= 1'b0;
-            else if ((estado == CIERRE_ETAPA) && satura)
+            else if (((estado == CIERRE_ETAPA) && satura) || ((estado == SALIDA) && satura_sal))
                 saturo <= 1'b1;
 
             case (estado)
@@ -210,7 +217,8 @@ module dsp_filter (
                         listo     <= 1'b0;
                         ocupado   <= 1'b1;
                         canal_act <= canal;
-                        x         <= {avs_writedata[15:0], 8'd0};   // muestra * 256 (Q1.23)
+                        // muestra * 64: Q1.23 con 2 bits de margen arriba
+                        x         <= {{2{avs_writedata[15]}}, avs_writedata[15:0], 6'd0};
                         etapa     <= '0;
                         paso      <= '0;
                         acc       <= extender(residuo[canal][0]);
@@ -227,7 +235,7 @@ module dsp_filter (
                 CIERRE_ETAPA: begin
                     x    <= y;                 // entrada de la siguiente etapa
                     paso <= '0;
-                    if (etapa == 2'd2)
+                    if (etapa == 3'(NUM_ETAPAS - 1))
                         estado <= SALIDA;
                     else begin
                         etapa  <= etapa_sig;
