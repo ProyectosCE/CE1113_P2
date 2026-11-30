@@ -42,4 +42,8 @@ uint32_t player_errores_lectura(void);            /* lecturas de la SD que falla
 int player_ultimo_error_lectura(void);            /* codigo del ultimo fallo (fat_error) */
 const uint8_t *player_primeros(void);             /* primeros 16 bytes de "data" leidos */
 
+/* Fuente de audio para Bt*/
+void player_fuente_bt(int activo);
+int player_modo_bt(void);
+
 #endif

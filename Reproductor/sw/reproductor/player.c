@@ -1,14 +1,19 @@
 #include "player.h"
 #include "audio.h"
+#include "bt_uart.h"
 #include "fat.h"
 #include "hw.h"
 #include "keys.h"
 #include "remuestreo.h"
 #include "tono.h"
 
+#define BT_BLOQUE_PEDIDO    255u
+
 static player_estado_t estado;
 static uint32_t cancion, total, muestras, segundos, cambios;
-static int usa_sd, abierta, error_apertura;
+static uint32_t total_fallback;
+static int usa_sd, modo_bt, abierta, error_apertura;
+static int bt_peticion_activa;
 
 static fat_archivo_t archivo;
 static wav_info_t wav;
@@ -23,6 +28,42 @@ static uint32_t errores_lectura;
 static int ultimo_error_lectura, primer_bloque;
 static uint8_t primeros[16];
 
+static void copiar_texto(char *dst, uint32_t max, const char *src)
+{
+    uint32_t i = 0;
+    while (src[i] && i + 1u < max) {
+        dst[i] = src[i];
+        ++i;
+    }
+    dst[i] = '\0';
+}
+
+static void bt_aplicar_metadatos(void)
+{
+    if (!bt_uart_hay_meta())
+        return;
+    bt_uart_limpiar_meta();
+
+    cancion = bt_uart_meta_cancion();
+    total = bt_uart_meta_total();
+    muestras = 0;
+    segundos = 0;
+
+    wav.frecuencia = bt_uart_meta_frecuencia();
+    wav.canales = 1;
+    wav.bits = 8;
+    wav.bytes_datos = (uint32_t)bt_uart_meta_duracion() * wav.frecuencia;
+    copiar_texto(wav.titulo, sizeof wav.titulo, bt_uart_meta_titulo());
+    copiar_texto(wav.artista, sizeof wav.artista, bt_uart_meta_artista());
+    copiar_texto(wav.album, sizeof wav.album, bt_uart_meta_album());
+
+    remuestreo_iniciar(&rs, wav.frecuencia);
+    abierta = 1;
+    bt_peticion_activa = 0;
+    ++cambios;
+    bt_uart_enviar_estado((uint8_t)estado, (uint8_t)cancion, (uint16_t)segundos);
+}
+
 /* ---------------- Apertura de canciones ---------------- */
 
 static void abrir(uint32_t indice)
@@ -30,6 +71,14 @@ static void abrir(uint32_t indice)
     abierta = 0;
     error_apertura = 0;
     bloque_len = bloque_pos = 0;
+
+    if (modo_bt) {
+        bt_uart_vaciar_audio();
+        bt_peticion_activa = 0;
+        remuestreo_iniciar(&rs, 8000u);
+        return;
+    }
+
     if (!usa_sd) {
         tono_pista(indice);
         return;
@@ -117,8 +166,37 @@ static int muestra_sd(int16_t *izq, int16_t *der)
     return 1;
 }
 
+static int muestra_bt(int16_t *izq, int16_t *der)
+{
+    bt_uart_procesar();
+    bt_aplicar_metadatos();
+
+    /* Pedir bloque PCM cuando haya espacio suficiente en el buffer circular */
+    if (!bt_peticion_activa && bt_uart_audio_libre() >= BT_BLOQUE_PEDIDO + 64u) {
+        bt_uart_enviar_cmd('R');
+        bt_peticion_activa = 1;
+    } else if (bt_uart_audio_disponible() >= BT_BLOQUE_PEDIDO) {
+        bt_peticion_activa = 0;
+    }
+
+    while (remuestreo_necesita(&rs)) {
+        uint8_t b;
+        if (!bt_uart_leer_muestra(&b)) {
+            bt_peticion_activa = 0;
+            return 0;
+        }
+        int16_t m = (int16_t)(((int16_t)b - 128) << 8);
+        remuestreo_entrada(&rs, m, m);
+    }
+    remuestreo_salida(&rs, izq, der);
+    return 1;
+}
+
 int player_muestra(int16_t *izq, int16_t *der)
 {
+    if (modo_bt)
+        return muestra_bt(izq, der);
+
     if (!usa_sd) {
         if (!tono_terminado()) {
             *izq = *der = tono_siguiente();
@@ -144,9 +222,46 @@ void player_iniciar(uint32_t total_canciones)
 {
     int n = fat_contar_wav();
     usa_sd = n > 0;
-    total = usa_sd ? (uint32_t)n : (total_canciones ? total_canciones : 1u);
+    modo_bt = 0;
+    total_fallback = total_canciones ? total_canciones : 1u;
+    total = usa_sd ? (uint32_t)n : total_fallback;
     estado = PLAYER_DETENIDO;
     cambiar_cancion(0);
+}
+
+void player_fuente_bt(int activo)
+{
+    activo = activo ? 1 : 0;
+    if (activo == modo_bt) {
+        if (modo_bt) {
+            bt_uart_procesar();
+            bt_aplicar_metadatos();
+        }
+        return;
+    }
+
+    modo_bt = activo;
+    estado = PLAYER_DETENIDO;
+    audio_vaciar();
+
+    if (modo_bt) {
+        total = 1u;
+        cancion = 0;
+        muestras = 0;
+        segundos = 0;
+        abierta = 0;
+        bt_uart_vaciar_audio();
+        bt_peticion_activa = 0;
+        remuestreo_iniciar(&rs, 8000u);
+        ++cambios;
+        bt_uart_enviar_cmd('I');
+        bt_uart_enviar_estado((uint8_t)estado, (uint8_t)cancion, 0u);
+    } else {
+        int n = fat_contar_wav();
+        usa_sd = n > 0;
+        total = usa_sd ? (uint32_t)n : total_fallback;
+        cambiar_cancion(0);
+    }
 }
 
 void player_eventos(uint32_t eventos)
@@ -154,15 +269,31 @@ void player_eventos(uint32_t eventos)
     if (eventos & KEY_PLAY_PAUSA) {
         estado = (estado == PLAYER_REPRODUCIENDO) ? PLAYER_PAUSADO : PLAYER_REPRODUCIENDO;
         ++cambios;
+        if (modo_bt)
+            bt_uart_enviar_estado((uint8_t)estado, (uint8_t)cancion, (uint16_t)segundos);
     }
     if (eventos & KEY_STOP) {
         estado = PLAYER_DETENIDO;
         cambiar_cancion(cancion);               /* vuelve al inicio */
+        if (modo_bt) {
+            bt_uart_enviar_cmd('S');
+            bt_uart_enviar_estado((uint8_t)estado, (uint8_t)cancion, 0u);
+        }
     }
-    if (eventos & KEY_ANTERIOR)
+    if (eventos & KEY_ANTERIOR) {
         cambiar_cancion(cancion == 0 ? total - 1 : cancion - 1);
-    if (eventos & KEY_SIGUIENTE)
+        if (modo_bt) {
+            bt_uart_enviar_cmd('P');
+            bt_uart_enviar_estado((uint8_t)estado, (uint8_t)cancion, 0u);
+        }
+    }
+    if (eventos & KEY_SIGUIENTE) {
         cambiar_cancion((cancion + 1) % total);
+        if (modo_bt) {
+            bt_uart_enviar_cmd('N');
+            bt_uart_enviar_estado((uint8_t)estado, (uint8_t)cancion, 0u);
+        }
+    }
 }
 
 void player_muestra_enviada(void)
@@ -170,6 +301,8 @@ void player_muestra_enviada(void)
     if (++muestras == AUDIO_FS) {
         muestras = 0;
         ++segundos;
+        if (modo_bt)
+            bt_uart_enviar_estado((uint8_t)estado, (uint8_t)cancion, (uint16_t)segundos);
     }
 }
 
@@ -178,9 +311,10 @@ uint32_t player_cancion(void)         { return cancion; }
 uint32_t player_total(void)           { return total; }
 uint32_t player_segundos(void)        { return segundos; }
 uint32_t player_cambios(void)         { return cambios; }
-int player_usa_sd(void)               { return usa_sd; }
+int player_usa_sd(void)               { return usa_sd || modo_bt; }
+int player_modo_bt(void)              { return modo_bt; }
 int player_error(void)                { return error_apertura; }
-const wav_info_t *player_wav(void)    { return (usa_sd && abierta) ? &wav : 0; }
+const wav_info_t *player_wav(void)    { return ((usa_sd || modo_bt) && abierta) ? &wav : 0; }
 
 uint32_t player_errores_lectura(void)     { return errores_lectura; }
 int player_ultimo_error_lectura(void)     { return ultimo_error_lectura; }
@@ -188,6 +322,8 @@ const uint8_t *player_primeros(void)      { return primeros; }
 
 const char *player_titulo(void)
 {
+    if (modo_bt)
+        return wav.titulo[0] ? wav.titulo : "Esperando Bluetooth (PC)...";
     if (!usa_sd)
         return tono_nombre();
     if (abierta && wav.titulo[0])
