@@ -11,16 +11,18 @@
 #include "volumen.h"
 
 /*
- * LEDR[1:0] = filtro activo, LEDR8 = reproduciendo, LEDR9 = pausado.
+ * LEDR[1:0] = filtro activo, LEDR2 = ecualizador de 5 bandas con alguna banda activa,
+ * LEDR[7:3] = bandas activas (como SW3-SW7), LEDR8 = reproduciendo, LEDR9 = fuente Bluetooth.
  * HEX3-0 = MM:SS, HEX5-4 = numero de cancion (1..N).
  * Consola: datos de la cancion al cambiar de cancion, y una linea en cada cambio de estado,
- * filtro o volumen (pasos de 10 %).
+ * filtro, bandas o volumen (pasos de 10 %).
  * VGA (pantalla.c): metadatos, cancion N de M, estado, tiempo, volumen, filtro y lista.
  */
 
 static uint32_t cambios_vistos = 0xFFFFFFFFu;
 static uint32_t cancion_vista = 0xFFFFFFFFu;
 static filtro_t filtro_visto = (filtro_t)-1;
+static uint32_t bandas_vistas = 0xFFFFFFFFu;
 static uint32_t volumen_visto = 0xFFFFFFFFu;
 static uint32_t cambios_medidos = 0;
 
@@ -40,6 +42,24 @@ static void milisegundos(uint32_t muestras)
     uart_putc(',');
     uart_putc((char)('0' + decimas % 10u));
     uart_puts(" ms");
+}
+
+/* Bandas activas del ecualizador de 5 bandas, o "apagado" */
+static void mostrar_bandas(uint32_t b)
+{
+    if (b == 0u) {
+        uart_puts("apagado");
+        return;
+    }
+    const char *separador = "";
+    for (unsigned i = 0; i < FILTROS_BANDAS; ++i) {
+        if (b & (1u << i)) {
+            uart_puts(separador);
+            uart_puts(filtros_banda_nombre(i));
+            separador = ", ";
+        }
+    }
+    uart_puts(" (-12 dB)");
 }
 
 /* Una linea por cambio de filtro con la medicion de filtros.c (requisito: < 100 ms) */
@@ -110,26 +130,33 @@ void ui_actualizar(void)
 {
     player_estado_t e = player_estado();
     filtro_t f = filtros_actual();
+    uint32_t b = filtros_bandas();
     uint32_t vol = volumen_porcentaje() / 10u * 10u;
 
     hex_tiempo(player_segundos());
     hex_cancion(player_cancion() + 1u);
     leds_escribir((uint32_t)f
+                  | (b != 0u ? 1u << 2 : 0u)
+                  | (b << 3)
                   | (e == PLAYER_REPRODUCIENDO ? 1u << 8 : 0u)
-                  | (e == PLAYER_PAUSADO ? 1u << 9 : 0u));
+                  | (player_modo_bt() ? 1u << 9 : 0u));
 
     if (player_cancion() != cancion_vista) {
         cancion_vista = player_cancion();
         mostrar_cancion();
     }
 
-    if (player_cambios() != cambios_vistos || f != filtro_visto || vol != volumen_visto) {
+    if (player_cambios() != cambios_vistos || f != filtro_visto || b != bandas_vistas
+        || vol != volumen_visto) {
         cambios_vistos = player_cambios();
         filtro_visto = f;
+        bandas_vistas = b;
         volumen_visto = vol;
         uart_puts(player_estado_nombre(e));
         uart_puts("  filtro: ");
         uart_puts(filtros_nombre(f));
+        uart_puts("  bandas: ");
+        mostrar_bandas(b);
         uart_puts("  volumen: ");
         uart_putu(vol);
         uart_puts(" %\r\n");

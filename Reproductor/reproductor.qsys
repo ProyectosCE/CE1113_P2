@@ -80,6 +80,22 @@
          type = "String";
       }
    }
+   element bt_uart
+   {
+      datum _sortIndex
+      {
+         value = "13";
+         type = "int";
+      }
+   }
+   element bt_uart.s0
+   {
+      datum baseAddress
+      {
+         value = "24576";
+         type = "String";
+      }
+   }
    element clk_0
    {
       datum _sortIndex
@@ -275,6 +291,11 @@
    internal="av_config.external_interface"
    type="conduit"
    dir="end" />
+ <interface
+   name="bt_uart_external_interface"
+   internal="bt_uart.uart"
+   type="conduit"
+   dir="end" />
  <interface name="clk" internal="clk_0.clk_in" type="clock" dir="end" />
  <interface name="hex" internal="hex_ctrl.hex" type="conduit" dir="end" />
  <interface name="hps_io" internal="hps_0.hps_io" type="conduit" dir="end" />
@@ -344,6 +365,7 @@
   <parameter name="sampling_rate" value="48 kHz" />
   <parameter name="video_format" value="NTSC" />
  </module>
+ <module name="bt_uart" kind="bt_uart" version="1.0" enabled="1" />
  <module name="clk_0" kind="clock_source" version="25.1" enabled="1">
   <parameter name="clockFrequency" value="50000000" />
   <parameter name="clockFrequencyKnown" value="true" />
@@ -985,6 +1007,15 @@
    kind="avalon"
    version="25.1"
    start="hps_0.h2f_lw_axi_master"
+   end="bt_uart.s0">
+  <parameter name="arbitrationPriority" value="1" />
+  <parameter name="baseAddress" value="0x6000" />
+  <parameter name="defaultConnection" value="false" />
+ </connection>
+ <connection
+   kind="avalon"
+   version="25.1"
+   start="hps_0.h2f_lw_axi_master"
    end="hex_ctrl.s0">
   <parameter name="arbitrationPriority" value="1" />
   <parameter name="baseAddress" value="0x0020" />
@@ -1042,6 +1073,7 @@
  <connection kind="clock" version="25.1" start="clk_0.clk" end="keys.clk" />
  <connection kind="clock" version="25.1" start="clk_0.clk" end="switches.clk" />
  <connection kind="clock" version="25.1" start="clk_0.clk" end="adc.clk" />
+ <connection kind="clock" version="25.1" start="clk_0.clk" end="bt_uart.clock" />
  <connection kind="clock" version="25.1" start="clk_0.clk" end="hex_ctrl.clock" />
  <connection kind="clock" version="25.1" start="clk_0.clk" end="dsp_filter.clock" />
  <connection kind="clock" version="25.1" start="clk_0.clk" end="vga_texto_0.clock" />
@@ -1061,6 +1093,13 @@
    start="hps_0.f2h_irq0"
    end="audio.interrupt">
   <parameter name="irqNumber" value="0" />
+ </connection>
+ <connection
+   kind="interrupt"
+   version="25.1"
+   start="hps_0.f2h_irq0"
+   end="bt_uart.irq">
+  <parameter name="irqNumber" value="2" />
  </connection>
  <connection kind="interrupt" version="25.1" start="hps_0.f2h_irq0" end="keys.irq">
   <parameter name="irqNumber" value="1" />
@@ -1104,6 +1143,11 @@
    version="25.1"
    start="clk_0.clk_reset"
    end="vga_texto_0.reset" />
+ <connection
+   kind="reset"
+   version="25.1"
+   start="clk_0.clk_reset"
+   end="bt_uart.reset" />
  <connection
    kind="reset"
    version="25.1"

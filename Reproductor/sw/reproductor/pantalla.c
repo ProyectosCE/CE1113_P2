@@ -14,7 +14,8 @@
  *   10  estado (reproduciendo / pausado / detenido)
  *   12  tiempo MM:SS / MM:SS y barra de avance
  *   14  volumen con barra
- * 16-20 filtros (SW1-SW0), el activo resaltado
+ * 16-20 filtros (SW1-SW0), el activo resaltado; a la derecha, el ecualizador de 5 bandas
+ *       (SW2-SW7), las bandas activas resaltadas
  * 22-27 lista de canciones, la actual resaltada
  *   29  ayuda de los botones
  */
@@ -36,10 +37,13 @@
 #define BARRA_ANCHO 58
 #define VOL_COL     11
 #define VOL_ANCHO   30
+#define EQ5_COL     40          /* columna del ecualizador de 5 bandas */
+#define EQ5_ANCHO   8           /* columnas por banda: nombre de hasta 7 ("1,5 kHz") y un espacio */
 
 static int activa;
 static uint32_t cambios_vistos, segundos_vistos, volumen_visto;
 static filtro_t filtro_visto;
+static uint32_t bandas_vistas;
 static player_estado_t estado_visto;
 
 /* ---------------- Utilidades ---------------- */
@@ -115,6 +119,11 @@ static void dibujar_fijo(void)
 
     vga_texto(2, 14, "Volumen", C_ETIQUETA, 0);
     vga_texto(2, 16, "Filtro (SW1-SW0)", C_ETIQUETA, 0);
+    vga_texto(EQ5_COL, 16, "Ecualizador de 5 bandas (SW2-SW7)", C_ETIQUETA, 0);
+    for (unsigned i = 0; i < FILTROS_BANDAS; ++i) {
+        char t[4] = { 'S', 'W', (char)('3' + i), '\0' };
+        vga_texto(EQ5_COL + (int)i * EQ5_ANCHO, 18, t, C_ETIQUETA, EQ5_ANCHO);
+    }
     vga_texto(2, 22, "Canciones en la SD", C_ETIQUETA, 0);
 
     vga_repetir(0, 29, VGA_COLUMNAS, ' ', C_AYUDA);
@@ -125,13 +134,35 @@ static void dibujar_fijo(void)
 static void dibujar_cancion(void)
 {
     char t[48];
-    int k = copiar(t, "Canci\xC3\xB3n ");
-    k += numero(t + k, player_cancion() + 1u, 2);
-    k += copiar(t + k, " de ");
-    numero(t + k, player_total(), 2);
+    int k;
+    if (player_modo_bt())
+        copiar(t, "Streaming Bluetooth");
+    else {
+        k = copiar(t, "Canci\xC3\xB3n ");
+        k += numero(t + k, player_cancion() + 1u, 2);
+        k += copiar(t + k, " de ");
+        numero(t + k, player_total(), 2);
+    }
     vga_texto(2, 2, t, C_DESTACADO, 30);
 
     const wav_info_t *w = player_wav();
+    if (player_modo_bt()) {
+        campo(4, "T\xC3\xADtulo", player_titulo());
+        campo(5, "Artista", w ? w->artista : "");
+        campo(6, "\xC3\x81lbum", w ? w->album : "");
+        campo(7, "Fuente", "Bluetooth HC-06");
+        if (w) {
+            k = numero(t, w->frecuencia, 1);
+            k += copiar(t + k, " Hz, mono, ");
+            k += numero(t + k, w->bits, 1);
+            copiar(t + k, " bits");
+            campo(8, "Formato", t);
+        } else {
+            campo(8, "Formato", "esperando stream 8 kHz / 8 bits");
+        }
+        return;
+    }
+
     if (!player_usa_sd()) {
         campo(4, "T\xC3\xADtulo", player_titulo());
         campo(5, "Artista", "");
@@ -162,6 +193,13 @@ static void dibujar_cancion(void)
 
 static void dibujar_lista(void)
 {
+    if (player_modo_bt()) {
+        vga_texto(4, LISTA_FILA, "Fuente activa: Streaming Bluetooth", C_DESTACADO, 70);
+        for (int i = 1; i < LISTA_N; ++i)
+            vga_repetir(0, LISTA_FILA + i, VGA_COLUMNAS, ' ', C_FONDO);
+        return;
+    }
+
     int total = (int)player_total();
     int actual = (int)player_cancion();
     if (!player_usa_sd()) {
@@ -249,6 +287,18 @@ static void dibujar_filtros(filtro_t activo)
     }
 }
 
+static void dibujar_bandas(uint32_t b)
+{
+    vga_texto(EQ5_COL, 17, b != 0u ? "activo: -12 dB por banda" : "apagado",
+              b != 0u ? C_DESTACADO : C_SIN_DATO, VGA_COLUMNAS - EQ5_COL - 1);
+    for (unsigned i = 0; i < FILTROS_BANDAS; ++i) {
+        int col = EQ5_COL + (int)i * EQ5_ANCHO;
+        uint8_t color = (b & (1u << i)) ? C_SELECCION : C_VALOR;
+        vga_texto(col, 19, filtros_banda_nombre(i), color, EQ5_ANCHO - 1);
+        vga_celda(col + EQ5_ANCHO - 1, 19, ' ', C_FONDO);
+    }
+}
+
 /* ---------------- Interfaz ---------------- */
 
 int pantalla_iniciar(void)
@@ -259,6 +309,7 @@ int pantalla_iniciar(void)
     dibujar_fijo();
     cambios_vistos = segundos_vistos = volumen_visto = 0xFFFFFFFFu;
     filtro_visto = (filtro_t)-1;
+    bandas_vistas = 0xFFFFFFFFu;
     estado_visto = (player_estado_t)-1;
     return 0;
 }
@@ -286,6 +337,11 @@ void pantalla_actualizar(void)
     if (f != filtro_visto) {
         filtro_visto = f;
         dibujar_filtros(f);
+    }
+    uint32_t b = filtros_bandas();
+    if (b != bandas_vistas) {
+        bandas_vistas = b;
+        dibujar_bandas(b);
     }
     uint32_t v = volumen_porcentaje();
     if (v != volumen_visto) {

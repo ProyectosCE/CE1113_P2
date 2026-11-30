@@ -61,6 +61,13 @@ help:
 	@echo "  make info  BOARD=...                     Mostrar rutas seleccionadas"
 	@echo "Opciones: IMG=/ruta/salida.img, UBOOT_SRC=/ruta/u-boot, SD_ARGS='...'"
 
+test-bt-uart:
+	@BT_UART_WORK=$$(mktemp -d /tmp/reproductor-bt-uart.XXXXXX); \
+	  $(ENV) cd $$BT_UART_WORK && vlib work >/dev/null && \
+	  vlog -sv $(CURDIR)/ip/bt_uart/bt_uart.sv $(CURDIR)/ip/bt_uart/tb_bt_uart.sv && \
+	  vsim -c tb_bt_uart -do 'run -all; quit -f'
+	python3 sw/tests/test_mulaw.py
+
 info:
 	@echo "Placa activa : $(BOARD)"
 	@echo "Dispositivo  : $(DEVICE)"
@@ -267,7 +274,7 @@ test-ocram-guard: $(ELF) $(OCRAM_REPORT) $(SW_SRCS) $(SW_HDRS) \
 	     exit 1; \
 	   fi; \
 	 }; \
-	 probar_fallo $$((crecimiento + 4)) "Margen de seguridad OCRAM menor a 8 KiB" margen; \
+	 probar_fallo $$((crecimiento + 4)) "Margen de seguridad OCRAM menor a 3 KiB" margen; \
 	 probar_fallo $$((libre + 4)) "El programa no cabe en la OCRAM junto con las pilas" solapamiento; \
 	 echo "OK: acepto el limite exacto y rechazo margen insuficiente y solapamiento"
 

@@ -2,9 +2,9 @@
  * Reproductor de audio - DE1-SoC o DE10-Standard, HPS en bare metal.
  *
  * Esqueleto de la aplicacion: inicializa todos los perifericos y corre el lazo principal
- * (botones -> player, switches -> filtro, ADC -> volumen, audio, interfaz). La fuente de audio
- * son los .wav de la SD (player.c); si la SD no responde o no tiene .wav, suena un tono de
- * prueba (tono.c).
+ * (botones -> player, switches -> filtro y ecualizador de 5 bandas, ADC -> volumen, audio,
+ * interfaz). La fuente de audio son los .wav de la SD (player.c); si la SD no responde o no tiene
+ * .wav, suena un tono de prueba (tono.c).
  */
 #include <stdint.h>
 
@@ -14,12 +14,13 @@
 #include "gic.h"
 #include "hex.h"
 #include "hps.h"
+#include "hw.h"
 #include "jtag_uart.h"
-#include "placa.h"
 #include "keys.h"
 #include "placa.h"
 #include "sdmmc.h"
 #include "switches.h"
+#include "bt_uart.h"
 
 #include "fat.h"
 #include "filtros.h"
@@ -56,6 +57,8 @@ static void informar_fat(int resultado)
 
 int main(void)
 {
+    static uint32_t ult_diag;
+
     hps_iniciar();
     uart_puts("\r\n=== Reproductor " PLACA_NOMBRE " ===\r\n");
 
@@ -65,6 +68,7 @@ int main(void)
     adc_iniciar();
     ui_iniciar();
     filtros_iniciar();
+    bt_uart_iniciar();
 
     informar("hex_ctrl", hex_id() == 0x4E58u);
     informar("dsp_filter", dsp_iniciar() == 0);
@@ -87,21 +91,45 @@ int main(void)
 
     for (;;) {
         /* Entradas */
-        player_eventos(keys_eventos());
-        filtros_seleccionar((filtro_t)(switches_leer() & 0x3u));
+        uint32_t sw = switches_leer();
+        bt_uart_modo_eco((int)((sw >> 8) & 1u));  /* SW8=1 y SW9=0: prueba física de eco */
+        player_fuente_bt((int)((sw >> 9) & 1u));
+        player_eventos(keys_eventos() | bt_uart_eventos());
+        if (player_modo_bt()) {
+            uint32_t t = audio_al_codec();
+            if ((t - ult_diag) >= AUDIO_FS) {      /* 1 s de reloj real del codec */
+                ult_diag = t;
+                bt_uart_enviar_diag();             /* ~50 B; cabe en el FIFO de TX sin bloquear */
+            }
+        }
+        filtros_actualizar(sw);                 /* SW[1:0] filtro, SW2-SW7 ecualizador */
         volumen_desde_adc(adc_leer(0));
 
         /* Audio: llenar la cola del codec (la interrupcion la pasa al FIFO) */
+        /* Audio: llenar la cola del codec (la interrupcion la pasa al FIFO) */
         for (uint32_t libre = audio_espacio(); libre > 0; --libre) {
             int16_t izq = 0, der = 0;
-            if (player_estado() == PLAYER_REPRODUCIENDO && player_muestra(&izq, &der))
-                player_muestra_enviada();
+            if (player_modo_bt() && (libre & 3u) == 0u)
+                bt_uart_procesar();
+
+            if (player_modo_bt()) {
+                if (!player_muestra(&izq, &der))
+                    break;  /* esperar a que lleguen muestras BT sin llenar el FIFO de silencio */
+            } else if (player_estado() == PLAYER_REPRODUCIENDO) {
+                if (player_muestra(&izq, &der))
+                    player_muestra_enviada();
+            }
+
             izq = volumen_aplicar(filtros_procesar(izq, 0));
             der = volumen_aplicar(filtros_procesar(der, 1));
             audio_escribir(izq, der);
         }
 
         /* Salidas */
+        if (player_modo_bt())
+            bt_uart_procesar();
         ui_actualizar();
+        if (player_modo_bt())
+            bt_uart_procesar();
     }
 }
