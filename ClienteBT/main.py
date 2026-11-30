@@ -479,7 +479,8 @@ class ClienteBluetoothAudio:
             texto_estado = ESTADOS_PLACA.get(estado_id, f"DESCONOCIDO ({estado_id})")
             duracion = (len(self.wav_pcm_8k) + 7999) // 8000 if self.wav_pcm_8k else 0
             progreso = min(100, int(segundos * 100 / duracion)) if duracion else 0
-            texto_info = f"Canción: {cancion} | Tiempo: {segundos}/{duracion} s | Progreso: {progreso}%"
+            fuente = "Streaming Bluetooth" if self.bt_listo else f"Canción: {cancion}"
+            texto_info = f"{fuente} | Tiempo: {segundos}/{duracion} s | Progreso: {progreso}%"
             self.root.after(0, lambda: self.estado_placa_var.set(texto_estado))
             self.root.after(0, lambda: self.info_placa_var.set(texto_info))
         elif cmd in (BT_TX_STOP, BT_TX_ANTERIOR, BT_TX_SIGUIENTE):

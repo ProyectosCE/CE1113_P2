@@ -74,7 +74,7 @@ Sirve como prueba de humo de toda la base:
 | SW[1:0] | Filtro: 0 bypass, 1 pasa-altos, 2 pasa-banda, 3 ecualizador (los tres en `dsp_filter`); se ve en LEDR[1:0] y en el VGA. La consola imprime una línea por cambio con el tiempo medido (95,8 ms con un switch a la vez; requisito < 100 ms) |
 | Potenciómetro | Volumen |
 | SW2, SW3–SW7 | Ecualizador de 5 bandas: SW2 lo enciende y SW3–SW7 encienden las bandas de 100 Hz, 400 Hz, 1,5 kHz, 4 kHz y 10 kHz (−12 dB cada una); se ve en LEDR2 (alguna banda activa), LEDR7–LEDR3 y en el VGA, y la consola imprime las bandas y el tiempo de cada cambio |
-| LEDR8 / LEDR9 | Reproduciendo / pausado |
+| LEDR8 / LEDR9 | Reproduciendo / fuente Bluetooth activa (SW9) |
 
 Cada cambio se informa en la consola.
 

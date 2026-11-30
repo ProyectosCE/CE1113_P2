@@ -12,7 +12,7 @@
 
 /*
  * LEDR[1:0] = filtro activo, LEDR2 = ecualizador de 5 bandas con alguna banda activa,
- * LEDR[7:3] = bandas activas (como SW3-SW7), LEDR8 = reproduciendo, LEDR9 = pausado.
+ * LEDR[7:3] = bandas activas (como SW3-SW7), LEDR8 = reproduciendo, LEDR9 = fuente Bluetooth.
  * HEX3-0 = MM:SS, HEX5-4 = numero de cancion (1..N).
  * Consola: datos de la cancion al cambiar de cancion, y una linea en cada cambio de estado,
  * filtro, bandas o volumen (pasos de 10 %).
@@ -139,7 +139,7 @@ void ui_actualizar(void)
                   | (b != 0u ? 1u << 2 : 0u)
                   | (b << 3)
                   | (e == PLAYER_REPRODUCIENDO ? 1u << 8 : 0u)
-                  | (e == PLAYER_PAUSADO ? 1u << 9 : 0u));
+                  | (player_modo_bt() ? 1u << 9 : 0u));
 
     if (player_cancion() != cancion_vista) {
         cancion_vista = player_cancion();

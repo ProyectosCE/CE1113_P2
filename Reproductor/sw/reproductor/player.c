@@ -28,6 +28,19 @@ static uint32_t errores_lectura;
 static int ultimo_error_lectura, primer_bloque;
 static uint8_t primeros[16];
 
+static void limpiar_wav(void)
+{
+    wav.frecuencia = 0;
+    wav.canales = 0;
+    wav.bits = 0;
+    wav.inicio_datos = 0;
+    wav.bytes_datos = 0;
+    wav.duracion_s = 0;
+    wav.titulo[0] = '\0';
+    wav.artista[0] = '\0';
+    wav.album[0] = '\0';
+}
+
 static void copiar_texto(char *dst, uint32_t max, const char *src)
 {
     uint32_t i = 0;
@@ -52,7 +65,9 @@ static void bt_aplicar_metadatos(void)
     wav.frecuencia = bt_uart_meta_frecuencia();
     wav.canales = 1;
     wav.bits = 8;
-    wav.bytes_datos = (uint32_t)bt_uart_meta_duracion() * wav.frecuencia;
+    wav.inicio_datos = 0;
+    wav.duracion_s = bt_uart_meta_duracion();
+    wav.bytes_datos = wav.duracion_s * wav.frecuencia;
     copiar_texto(wav.titulo, sizeof wav.titulo, bt_uart_meta_titulo());
     copiar_texto(wav.artista, sizeof wav.artista, bt_uart_meta_artista());
     copiar_texto(wav.album, sizeof wav.album, bt_uart_meta_album());
@@ -260,6 +275,8 @@ void player_fuente_bt(int activo)
         segundos = 0;
         abierta = 0;
         bt_uart_vaciar_audio();
+        bt_uart_limpiar_meta();
+        limpiar_wav();
         bt_peticion_activa = 0;
         remuestreo_iniciar(&rs, 8000u);
         ++cambios;

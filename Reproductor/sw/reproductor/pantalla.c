@@ -134,13 +134,35 @@ static void dibujar_fijo(void)
 static void dibujar_cancion(void)
 {
     char t[48];
-    int k = copiar(t, "Canci\xC3\xB3n ");
-    k += numero(t + k, player_cancion() + 1u, 2);
-    k += copiar(t + k, " de ");
-    numero(t + k, player_total(), 2);
+    int k;
+    if (player_modo_bt())
+        copiar(t, "Streaming Bluetooth");
+    else {
+        k = copiar(t, "Canci\xC3\xB3n ");
+        k += numero(t + k, player_cancion() + 1u, 2);
+        k += copiar(t + k, " de ");
+        numero(t + k, player_total(), 2);
+    }
     vga_texto(2, 2, t, C_DESTACADO, 30);
 
     const wav_info_t *w = player_wav();
+    if (player_modo_bt()) {
+        campo(4, "T\xC3\xADtulo", player_titulo());
+        campo(5, "Artista", w ? w->artista : "");
+        campo(6, "\xC3\x81lbum", w ? w->album : "");
+        campo(7, "Fuente", "Bluetooth HC-06");
+        if (w) {
+            k = numero(t, w->frecuencia, 1);
+            k += copiar(t + k, " Hz, mono, ");
+            k += numero(t + k, w->bits, 1);
+            copiar(t + k, " bits");
+            campo(8, "Formato", t);
+        } else {
+            campo(8, "Formato", "esperando stream 8 kHz / 8 bits");
+        }
+        return;
+    }
+
     if (!player_usa_sd()) {
         campo(4, "T\xC3\xADtulo", player_titulo());
         campo(5, "Artista", "");
@@ -171,6 +193,13 @@ static void dibujar_cancion(void)
 
 static void dibujar_lista(void)
 {
+    if (player_modo_bt()) {
+        vga_texto(4, LISTA_FILA, "Fuente activa: Streaming Bluetooth", C_DESTACADO, 70);
+        for (int i = 1; i < LISTA_N; ++i)
+            vga_repetir(0, LISTA_FILA + i, VGA_COLUMNAS, ' ', C_FONDO);
+        return;
+    }
+
     int total = (int)player_total();
     int actual = (int)player_cancion();
     if (!player_usa_sd()) {

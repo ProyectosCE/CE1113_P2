@@ -16,7 +16,7 @@
 #define BT_STATUS_RRDY          (1u << 7)
 #endif
 
-#define AUDIO_BUF_TAM           1024u
+#define AUDIO_BUF_TAM           512u
 #define AUDIO_BUF_MASK          (AUDIO_BUF_TAM - 1u)
 #define PAYLOAD_MAX             260u
 
