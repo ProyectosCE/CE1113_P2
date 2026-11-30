@@ -16,7 +16,7 @@ El diseño de los filtros en punto flotante está en
 | Señal | Ancho | Formato |
 |---|---:|---|
 | Muestra de entrada y salida | 16 bits | Q1.15 |
-| Estado entre etapas (`x` e `y` guardados) | 24 bits | Q1.23 |
+| Estado entre etapas (`x` e `y` guardados) | 24 bits | Q1.23, con 2 bits de margen sobre el audio (sección 6) |
 | Coeficientes | 18 bits | Q3.15 |
 | Producto muestra × coeficiente | 42 bits | Q4.38 |
 | Acumulador | 48 bits | Q10.38 |
@@ -30,7 +30,8 @@ fracción, en complemento a dos. Su rango es [−2^(m−1), 2^(m−1)).
   `b1 = −2,1737` (high-shelf a 44,1 kHz), por lo que se necesitan 3 bits
   enteros. Rango [−4, 4).
 - **Estado, Q1.23:** las señales internas tienen más bits de fracción que el
-  audio para reducir el error de redondeo (sección 5).
+  audio para reducir el error de redondeo (sección 5) y 2 bits de margen para
+  que las etapas intermedias no saturen (sección 6).
 - **Acumulador de 48 bits:** la suma de los 5 productos necesita 3 bits más
   que el producto; se dejan 6 de margen. El modelo verifica en cada suma
   parcial que el acumulador no se desborde.
@@ -76,21 +77,27 @@ Reglas que el hardware debe cumplir:
 
 ## 3. Cascada, bypass y estados
 
-- Cada filtro son **3 etapas en cascada**; la salida de una es la entrada de
-  la siguiente. Las etapas que un filtro no usa son identidad
-  (`b0 = 1`, el resto 0) y dejan pasar la señal exacta.
-- La **entrada de 16 bits** se extiende a 24 bits desplazándola 8 bits a la
-  izquierda (sin pérdida).
-- La **salida final** se redondea de 24 a 16 bits (misma regla de redondeo,
-  descartando 8 bits) y se satura a 16 bits.
+- El hardware procesa **8 etapas en cascada**; la salida de una es la entrada
+  de la siguiente. Las etapas 0 a 2 son el filtro de SW[1:0] y las 3 a 7 el
+  ecualizador de 5 bandas ([diseno-filtros-flotante.md](diseno-filtros-flotante.md),
+  sección 10). Las etapas que no se usan son identidad (`b0 = 1`, el resto 0)
+  y dejan pasar la señal exacta: con el ecualizador de 5 bandas apagado, la
+  salida es bit a bit la misma que con solo las 3 etapas del filtro.
+- La **entrada de 16 bits** se extiende a 24 bits desplazándola **6 bits** a
+  la izquierda (sin pérdida). Los 2 bits que quedan arriba son el margen de la
+  sección 6.
+- La **salida final** se redondea descartando los mismos 6 bits (misma regla
+  de redondeo) y se satura a 16 bits.
 - **Bypass:** la muestra sale igual a la entrada y el estado no se modifica.
 - **Reinicio y cambio de filtro:** `x`, `y` y el residuo de todas las etapas
   vuelven a 0. Cargar coeficientes nuevos reinicia el estado para que restos
   del filtro anterior no produzcan un chasquido.
 - **Estéreo:** cada canal tiene su propio estado; los coeficientes son los
   mismos para ambos.
-- **Saturaciones:** el modelo cuenta cuántas veces satura alguna etapa; en
-  hardware corresponde al bit de overflow del registro de estado.
+- **Saturaciones:** el modelo cuenta cuántas veces satura alguna etapa o la
+  salida final; en hardware corresponde al bit `SATURO` del registro de
+  estado. Con el margen, casi todas son de la salida final: la salida ideal
+  no cabe en 16 bits.
 
 ---
 
@@ -138,11 +145,12 @@ lo mejor que se puede lograr con salida de 16 bits.
 | Ideal | suave | 0,50 | 46,6 | 0,0 | 0 |
 | 16 bits | normal | 5,12 | 68,1 | 13,2 | 0 |
 | 16 bits | suave | 4,39 | 37,6 | 13,9 | 0 |
-| **24 bits** | normal | **0,51** | **78,3** | **0,0** | 0 |
-| **24 bits** | suave | **0,51** | **46,6** | **0,0** | 0 |
+| **24 bits** | normal | **0,55** | **78,3** | **0,0** | 0 |
+| **24 bits** | suave | **0,55** | **46,6** | **0,0** | 0 |
 
 *Peor caso entre todos los filtros y frecuencias de muestreo, ambos con
-realimentación del error.*
+realimentación del error. Las filas de 24 bits incluyen el margen de 2 bits
+de la sección 6; sin el margen, el error máximo era 0,51 LSB.*
 
 **Decisión: 24 bits.** Con 24 bits el modelo es indistinguible del ideal;
 con 16 bits el ecualizador pierde hasta 14 dB de SNR (ruido de redondeo de
@@ -158,7 +166,55 @@ el multiplicador ocupa un solo bloque DSP
 
 ---
 
-## 6. Coeficientes en punto fijo
+## 6. Margen entre etapas: 2 bits
+
+**Problema encontrado (Fase 8).** Un filtro que solo atenúa en frecuencia
+puede dar, en el tiempo, picos mayores que la entrada. Para un peaking de
+−12 dB a 100 Hz, la suma de los valores absolutos de su respuesta al impulso
+es 2,08: con la entrada más desfavorable, su salida puede llegar al doble de
+la entrada. Sin margen, el estado Q1.23 tenía el audio a escala completa
+(entrada desplazada 8 bits), así que una etapa intermedia que pasara de 1,0
+se saturaba; como el filtro es recursivo, el valor recortado vuelve a entrar
+y la salida se descompone aunque la salida ideal sí quepa en 16 bits.
+
+Medido con las 5 bandas del ecualizador encendidas, contra el cálculo en
+flotante:
+
+| Entrada | Pico de la salida ideal | Sin margen: saturaciones / SNR | Con 2 bits: saturaciones / error |
+|---|---:|---|---|
+| Ruido de amplitud 0,7 | 22757 | 0 / 88 dB | 0 / ≤ 1 LSB |
+| Cuadrada de 100 Hz, 0,99 | 20309 | 1487 / −3,8 dB | 0 / ≤ 1 LSB |
+| Cuadrada de 1 kHz, 0,99 | 14081 | 13992 / 1,4 dB | 0 / ≤ 1 LSB |
+| Ruido de amplitud 0,99 | 32185 | 30407 / 3,1 dB | 0 / ≤ 1 LSB |
+
+Los filtros de las fases anteriores también saturaban por dentro con el
+tramo de valores extremos de los vectores (entre 2 y 14 veces por caso).
+
+**Solución.** La entrada se desplaza 6 bits en vez de 8: la muestra máxima
+(32767) vale 0,25 en Q1.23, y las etapas intermedias pueden llegar a 4 veces
+la escala completa del audio sin saturar. La salida se redondea los mismos
+6 bits. En el modelo es la constante `HEADROOM_BITS = 2` de
+`dsp/model/fixed_model.py`.
+
+| | Sin margen | Con 2 bits de margen |
+|---|---|---|
+| Desplazamiento de la entrada y de la salida | 8 bits | 6 bits |
+| Rango de las etapas intermedias | 1 vez la escala completa | 4 veces |
+| Bits por debajo del LSB de 16 bits | 8 | 6 |
+| Error contra el flotante (donde la salida cabe) | ≤ 1 LSB | ≤ 1 LSB |
+
+Se descartaron una pre-ganancia de −6 dB al encender el ecualizador de
+5 bandas (con ruido de 0,99 seguía saturando, SNR de 10 dB, y bajaba el
+volumen) y dejarlo solo documentado (con música fuerte se oiría
+distorsión).
+
+**Costo en hardware:** ninguno en anchos ni en recursos: cambian dos
+constantes de desplazamiento. `SATURO` pasa a incluir la saturación de la
+salida final, porque con el margen las etapas casi nunca saturan.
+
+---
+
+## 7. Coeficientes en punto fijo
 
 Los coeficientes se convierten a enteros Q3.15 redondeando al más cercano
 (`dsp/model/fixed_coefficients.py`). Si los coeficientes decimales guardan
@@ -197,6 +253,21 @@ Cada celda muestra el entero y su hexadecimal de 18 bits:
 | 44100 | 2 (ecualizador) | 1 | 32023 (`07D17`) | -59824 (`31650`) | 28413 (`06EFD`) | -59824 (`31650`) | 27668 (`06C14`) |
 | 44100 | 2 (ecualizador) | 2 | 48504 (`0BD78`) | -71229 (`2E9C3`) | 28262 (`06E66`) | -43920 (`35470`) | 16690 (`04132`) |
 
+Ecualizador de 5 bandas a 44,1 kHz (`a1 = b1` en todas las bandas):
+
+| Banda | b0 | b1 | b2 | a1 | a2 | Ganancia en la banda |
+|---:|---:|---:|---:|---:|---:|---:|
+| 100 Hz | 32424 (`07EA8`) | -64611 (`3039D`) | 32193 (`07DC1`) | -64611 (`3039D`) | 31850 (`07C6A`) | −11,87 dB |
+| 400 Hz | 31449 (`07AD9`) | -61912 (`30E28`) | 30564 (`07764`) | -61912 (`30E28`) | 29244 (`0723C`) | −12,00 dB |
+| 1500 Hz | 28483 (`06F43`) | -52860 (`33184`) | 25608 (`06408`) | -52860 (`33184`) | 21323 (`0534B`) | −12,00 dB |
+| 4000 Hz | 24182 (`05E76`) | -35870 (`373E2`) | 18422 (`047F6`) | -35870 (`373E2`) | 9836 (`0266C`) | −12,00 dB |
+| 10000 Hz | 20580 (`05064`) | -4800 (`3ED40`) | 12403 (`03073`) | -4800 (`3ED40`) | 214 (`000D6`) | −12,00 dB |
+
+La banda de 100 Hz tiene el polo más cercano al círculo (radio 0,9859) y el
+redondeo a Q3.15 le quita 0,13 dB de atenuación: queda en −11,87 dB. Se
+acepta porque no se oye y cambiar el formato de los coeficientes obligaría
+a cambiar el hardware. Las otras 4 bandas quedan en −12,00 dB.
+
 Si los registros del bus son de 32 bits, el software escribe el valor
 extendido en signo (por ejemplo, −71229 como `FFFEE9C3`) y el hardware toma
 los 18 bits de abajo. La tabla completa, con la versión de 32 bits, se
@@ -204,13 +275,22 @@ genera con `python dsp/model/fixed_coefficients.py`.
 
 ---
 
-## 7. Vectores de prueba
+## 8. Vectores de prueba
 
 `python dsp/model/generate_vectors.py` genera en `dsp/vectors/<fs>/<modo>/`
-los archivos `coefs.hex`, `input.hex` y `expected.hex` para las 3 frecuencias
-de muestreo y los 4 modos (pasa-altos, pasa-banda, ecualizador y bypass).
+los archivos `coefs.hex` (los 40 coeficientes de las 8 etapas), `input.hex`
+y `expected.hex` para 22 casos:
+
+- Las 3 frecuencias de muestreo × los 4 modos de SW[1:0] (pasa-altos,
+  pasa-banda, ecualizador y bypass), con el ecualizador de 5 bandas apagado.
+- A 44,1 kHz, 10 casos del ecualizador de 5 bandas: cada banda sola
+  (`eq5_100` … `eq5_10000`), `eq5_todas`, `eq5_ninguna` (las 8 etapas
+  identidad con el filtro encendido) y cada filtro seguido de las 5 bandas
+  (`highpass_eq5`, `bandpass_eq5`, `equalizer_eq5`).
+
 Cada caso tiene 3700 muestras con impulso, escalones, senos, valores
-extremos (que provocan saturación), chirp, ruido y silencio final.
+extremos (que provocan saturación de la salida), chirp, ruido y silencio
+final.
 
 El formato, el orden de los coeficientes y la posición de cada señal están
 en [`dsp/vectors/README.md`](../../dsp/vectors/README.md). Los archivos
@@ -229,21 +309,22 @@ que estén al día ([integracion-soc.md](integracion-soc.md)).
 
 ---
 
-## 8. Verificación del modelo
+## 9. Verificación del modelo
 
-`pytest dsp` ejecuta 344 pruebas. Las del modelo revisan:
+`pytest dsp` ejecuta 595 pruebas. Las del modelo revisan:
 
 | Archivo | Qué verifica |
 |---|---|
 | `test_fixed_point.py` | redondeo (negativos y empates), saturación, conversión decimal ↔ punto fijo, hexadecimal en complemento a dos |
 | `test_fixed_coefficients.py` | rango de 18 bits, relaciones de diseño exactas, estabilidad y respuesta tras cuantizar |
 | `test_fixed_model.py` | cercanía al flotante (≤ 1 LSB con 24 bits), identidad y bypass exactos, saturación sin "dar la vuelta", acumulador sin desborde con entradas extremas, retorno exacto a 0 en silencio, canales independientes |
-| `test_vectors.py` | vectores completos, en formato correcto y coincidentes con el modelo actual |
+| `test_eq5_fixed.py` | ecualizador de 5 bandas en punto fijo: enteros de las 8 etapas, ganancia de cada banda tras cuantizar, ecualizador apagado bit a bit igual a las 3 etapas, vuelta a 0 en silencio y margen (sin saturación dentro de las etapas con señales fuertes, peor caso ecualizador + 5 bandas) |
+| `test_vectors.py` | vectores completos, en formato correcto y coincidentes con el modelo actual; 40 coeficientes y casos del ecualizador de 5 bandas solo a 44,1 kHz |
 | `test_c_header.py` | encabezados de C del ARM al día, iguales a los vectores de 44,1 kHz y con los bits que recibe `COEF_DATA` |
 
 ---
 
-## 9. Cómo reproducir los resultados
+## 10. Cómo reproducir los resultados
 
 ```bash
 source scripts/dsp/setup-env.sh
@@ -261,8 +342,8 @@ python dsp/model/generate_c_header.py           # regenerar los encabezados de C
 | Archivo | Contenido |
 |---|---|
 | `dsp/model/fixed_point.py` | formatos Q, redondeo, saturación y hexadecimal |
-| `dsp/model/fixed_coefficients.py` | cuantización de coeficientes a Q3.15 |
-| `dsp/model/fixed_model.py` | modelo bit-exacto: etapa, cascada, bypass y realimentación del error |
+| `dsp/model/fixed_coefficients.py` | cuantización de coeficientes a Q3.15 y cadena de 8 etapas del hardware |
+| `dsp/model/fixed_model.py` | modelo bit-exacto: etapa, cascada, bypass, realimentación del error y margen entre etapas |
 | `dsp/model/measure_fixed.py` | medición de error y SNR; filtrado de WAV con el modelo |
 | `dsp/model/generate_vectors.py` | generador de los vectores de prueba |
 | `dsp/model/generate_c_header.py` | encabezados de C: coeficientes del firmware y vectores de la prueba en la placa |

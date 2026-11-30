@@ -4,6 +4,8 @@ Genera en dsp/output/plots/:
   - respuesta_<filtro>.png      : magnitud de cada filtro en las 3 fs
   - ecualizador_bandas_44100.png: cada etapa del ecualizador y el total
   - polos_ceros_44100.png       : polos y ceros de cada filtro
+  - ecualizador_5_bandas_44100.png: cada banda del ecualizador de 5 bandas,
+                                  todas juntas y cada filtro seguido del EQ5
 
 Uso:
     python dsp/model/plot_response.py          # solo guarda los PNG
@@ -20,11 +22,17 @@ from scipy import signal
 from biquad_design import Biquad
 from filter_config import (
     BANDPASS,
+    CHAIN_FILTERS,
+    EQ5,
+    EQ5_SAMPLE_RATE,
+    EQ5_STAGES,
     EQUALIZER,
     FILTER_NAMES,
     HIGHPASS,
     IDENTITY,
     SAMPLE_RATES,
+    build_chain,
+    build_eq5,
     build_filters,
 )
 
@@ -165,6 +173,43 @@ def plot_pole_zero(plt, fs: int = 44100) -> Path:
     return path
 
 
+def plot_eq5(plt, fs: int = EQ5_SAMPLE_RATE) -> Path:
+    """Ecualizador de 5 bandas: cada banda, todas juntas y la cadena completa."""
+    freqs = frequency_axis(fs)
+    all_on = (True,) * EQ5_STAGES
+    fig, (left, right) = plt.subplots(1, 2, figsize=(15, 5))
+
+    for index, f0 in enumerate(EQ5["bands_hz"]):
+        bands = tuple(i == index for i in range(EQ5_STAGES))
+        left.plot(freqs, cascade_response_db(active_stages(build_eq5(fs, bands)), freqs, fs),
+                  linestyle="--", label=f"Banda {f0:.0f} Hz (SW{index + 3})")
+    left.plot(freqs, cascade_response_db(build_eq5(fs, all_on), freqs, fs),
+              color="black", linewidth=2, label="Las 5 bandas")
+    left.set_title(f"Ecualizador de 5 bandas ({EQ5['gain_db']:+.0f} dB por banda, "
+                   f"Q {EQ5['q']:g}, fs = {fs} Hz)")
+
+    labels = {"bypass": "Sin filtro", **TITLES}
+    for name in CHAIN_FILTERS:
+        right.plot(freqs, cascade_response_db(active_stages(build_chain(fs, name, all_on)),
+                                              freqs, fs), label=f"{labels[name]} + 5 bandas")
+    right.set_title(f"Filtro de SW[1:0] seguido de las 5 bandas (fs = {fs} Hz)")
+
+    for ax in (left, right):
+        for f0 in EQ5["bands_hz"]:
+            ax.axvline(f0, color="gray", linestyle=":", linewidth=1)
+        ax.set_xscale("log")
+        ax.set_xlim(F_MIN, fs / 2)
+        ax.set_ylim(-30, 3)
+        ax.set_xlabel("Frecuencia (Hz)")
+        ax.set_ylabel("Magnitud (dB)")
+        ax.grid(True, which="both", alpha=0.3)
+        ax.legend(loc="lower left", fontsize=8)
+
+    path = OUTPUT_DIR / f"ecualizador_5_bandas_{fs}.png"
+    fig.savefig(path, dpi=150, bbox_inches="tight")
+    return path
+
+
 # Programa principal
 def main() -> None:
     parser = argparse.ArgumentParser(description="Genera las gráficas de los filtros")
@@ -181,6 +226,7 @@ def main() -> None:
     paths = [plot_filter_response(plt, name) for name in FILTER_NAMES]
     paths.append(plot_equalizer_bands(plt))
     paths.append(plot_pole_zero(plt))
+    paths.append(plot_eq5(plt))
 
     print("Gráficas generadas:")
     for path in paths:
