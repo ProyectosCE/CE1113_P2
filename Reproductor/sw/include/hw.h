@@ -30,6 +30,8 @@
 #define ADC_BASE                (LW_BASE + 0x4000u)
 #define DSP_BASE                (LW_BASE + 0x5000u)     /* dsp_filter_0 (propio) */
 #define VGA_BASE                (LW_BASE + 0x8000u)     /* vga_texto_0 (propio), 16 KB */
+// Extra BlueTooth UART
+#define BT_UART_BASE            (LW_BASE + 0x00000010u)
 
 /* ---- Interrupciones (f2h_irq0[n] -> GIC ID 72 + n) ---- */
 #define IRQ_FPGA_BASE           72u
@@ -38,5 +40,6 @@
 
 /* ---- Audio ---- */
 #define AUDIO_FS                44100u          /* el codec trabaja fijo a 44.1 kHz */
+
 
 #endif

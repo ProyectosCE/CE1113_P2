@@ -80,6 +80,22 @@
          type = "String";
       }
    }
+   element bt_uart
+   {
+      datum _sortIndex
+      {
+         value = "13";
+         type = "int";
+      }
+   }
+   element bt_uart.avalon_rs232_slave
+   {
+      datum baseAddress
+      {
+         value = "16";
+         type = "String";
+      }
+   }
    element clk_0
    {
       datum _sortIndex
@@ -275,6 +291,11 @@
    internal="av_config.external_interface"
    type="conduit"
    dir="end" />
+ <interface
+   name="bt_uart_external_interface"
+   internal="bt_uart.external_interface"
+   type="conduit"
+   dir="end" />
  <interface name="clk" internal="clk_0.clk_in" type="clock" dir="end" />
  <interface name="hex" internal="hex_ctrl.hex" type="conduit" dir="end" />
  <interface name="hps_io" internal="hps_0.hps_io" type="conduit" dir="end" />
@@ -343,6 +364,19 @@
   <parameter name="mic_bypass" value="false" />
   <parameter name="sampling_rate" value="48 kHz" />
   <parameter name="video_format" value="NTSC" />
+ </module>
+ <module
+   name="bt_uart"
+   kind="altera_up_avalon_rs232"
+   version="17.1"
+   enabled="1">
+  <parameter name="AUTO_CLK_CLOCK_RATE" value="50000000" />
+  <parameter name="AUTO_DEVICE_FAMILY" value="Cyclone V" />
+  <parameter name="avalon_bus_type" value="Memory Mapped" />
+  <parameter name="baud" value="115200" />
+  <parameter name="data_bits" value="8" />
+  <parameter name="parity" value="None" />
+  <parameter name="stop_bits" value="1" />
  </module>
  <module name="clk_0" kind="clock_source" version="25.1" enabled="1">
   <parameter name="clockFrequency" value="50000000" />
@@ -985,6 +1019,15 @@
    kind="avalon"
    version="25.1"
    start="hps_0.h2f_lw_axi_master"
+   end="bt_uart.avalon_rs232_slave">
+  <parameter name="arbitrationPriority" value="1" />
+  <parameter name="baseAddress" value="0x0010" />
+  <parameter name="defaultConnection" value="false" />
+ </connection>
+ <connection
+   kind="avalon"
+   version="25.1"
+   start="hps_0.h2f_lw_axi_master"
    end="hex_ctrl.s0">
   <parameter name="arbitrationPriority" value="1" />
   <parameter name="baseAddress" value="0x0020" />
@@ -1042,6 +1085,7 @@
  <connection kind="clock" version="25.1" start="clk_0.clk" end="keys.clk" />
  <connection kind="clock" version="25.1" start="clk_0.clk" end="switches.clk" />
  <connection kind="clock" version="25.1" start="clk_0.clk" end="adc.clk" />
+ <connection kind="clock" version="25.1" start="clk_0.clk" end="bt_uart.clk" />
  <connection kind="clock" version="25.1" start="clk_0.clk" end="hex_ctrl.clock" />
  <connection kind="clock" version="25.1" start="clk_0.clk" end="dsp_filter.clock" />
  <connection kind="clock" version="25.1" start="clk_0.clk" end="vga_texto_0.clock" />
@@ -1104,6 +1148,11 @@
    version="25.1"
    start="clk_0.clk_reset"
    end="vga_texto_0.reset" />
+ <connection
+   kind="reset"
+   version="25.1"
+   start="clk_0.clk_reset"
+   end="bt_uart.reset" />
  <connection
    kind="reset"
    version="25.1"
