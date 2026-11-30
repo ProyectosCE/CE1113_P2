@@ -28,14 +28,15 @@ probaron en la placa.
 | Audio (codec WM8731 a 44.1 kHz) | Funciona |
 | ADC (potenciómetro de volumen) | Funciona |
 | Controlador de 7 segmentos (hardware propio) | Funciona |
-| Filtro DSP (hardware propio) | Funciona: los tres filtros (cascada de 3 biquads, versión `0x02`) en el reproductor, verificados contra el modelo bit-exacto en simulación y en la placa, sintetizados a 50 MHz con 7,3 ns de margen; cambio de filtro en 95,8 ms |
+| Filtro DSP (hardware propio) | Funciona: los tres filtros en el reproductor, probados en la placa con la versión `0x02` (cambio de filtro en 95,8 ms). Fase 8: cascada de 8 biquads (versión `0x03`) con el ecualizador de 5 bandas (SW2-SW7), verificada contra el modelo bit-exacto en simulación y sintetizada a 50 MHz en las dos placas con más de 5,6 ns de margen |
 | Pantalla externa para metadatos (VGA) | Funciona: `vga_texto` (hardware propio), texto de 80×30 |
 | Software del reproductor (`Reproductor/sw/`) | Funciona: SD, WAV con metadatos, controles, filtros, volumen, displays y VGA |
 | Funcionalidad del enunciado | Casi completa (ver sección 6) |
 
-Uso actual del FPGA (fitter, 2026-11-28): **2 332 ALMs (7 %)**, 3 626 registros, 5 120 bits de
-memoria en 4 bloques RAM, 1 bloque DSP, 1 PLL, 157 pines. `dsp_filter` ocupa 586 ALMs y el único
-bloque DSP; detalle en [`dsp/sintesis-modulo.md`](dsp/sintesis-modulo.md).
+Uso actual del FPGA (fitter de la DE1-SoC, 2026-11-29): **3 816 ALMs (12 %)**, 5 227 registros
+de lógica y 226 de E/S, 43 520 bits de memoria en 12 bloques RAM, 1 bloque DSP, 186 pines.
+`dsp_filter` (8 etapas) ocupa 1 278 ALMs y el único bloque DSP; detalle de las dos placas en
+[`dsp/sintesis-modulo.md`](dsp/sintesis-modulo.md).
 
 ---
 
@@ -107,7 +108,7 @@ Todos los periféricos de la FPGA están en el puente lightweight. La dirección
 | `audio` | `0x3040` | 0 → 72 | Funciona | `tests/inc2-audio/` |
 | `audio_pll_0` | — | — | Funciona | `tests/inc2-audio/` |
 | `adc` | `0x4000` | — | Funciona | `tests/io-adc/` |
-| `dsp_filter_0` (propio) | `0x5000` | — | Cascada de 3 biquads (versión `0x02`) | `tests/hw/`, `tests/hex-dsp/` |
+| `dsp_filter_0` (propio) | `0x5000` | — | Cascada de 8 biquads (versión `0x03`) | `tests/hw/`, `tests/hex-dsp/` |
 | `vga_texto_0` (propio) | `0x8000` | — | Funciona | reproductor (`pantalla.c`) |
 
 ### 3.1 `hps_0` — Hard Processor System
@@ -130,12 +131,15 @@ que retener en reset (`0xFFD05014` |= `0x40`).
 
 ### 3.2 `leds` — PIO de salida, 10 bits
 
-LEDR[9:0]. LEDR[1:0] muestran el filtro activo y LEDR8/LEDR9 el estado (reproduciendo/pausado):
+LEDR[9:0]. LEDR[1:0] muestran el filtro activo, LEDR2 si el ecualizador de 5 bandas tiene alguna
+banda activa, LEDR[7:3] las bandas activas y LEDR8/LEDR9 el estado (reproduciendo/pausado):
 requisito "estado de filtros: indicación visual".
 
 ### 3.3 `switches` — PIO de entrada, 10 bits
 
-SW[9:0], leídos por sondeo en cada vuelta del lazo principal. SW[1:0] eligen el filtro. El tiempo
+SW[9:0], leídos por sondeo en cada vuelta del lazo principal. SW[1:0] eligen el filtro; SW2
+enciende el ecualizador de 5 bandas y SW3-SW7 eligen sus bandas (100 Hz, 400 Hz, 1,5 kHz, 4 kHz y
+10 kHz). El tiempo
 de cambio lo fija la cola de audio (las muestras ya filtradas que esperan al codec): 95,8 ms
 medidos en la placa, dentro del requisito de 100 ms
 ([`dsp/integracion-soc.md`](dsp/integracion-soc.md)).
@@ -194,9 +198,11 @@ Verificado en simulación (`tests/hw/`, 8 casos) y en la placa (`tests/hex-dsp/`
 ### 3.9 `dsp_filter` — filtro DSP (hardware propio)
 
 El filtro obligatorio en HDL propio, en SystemVerilog (`Reproductor/ip/dsp_filter/dsp_filter.sv`).
-**Los tres filtros del reproductor se implementan en este módulo** (ninguno en software):
-pasa-altos, pasa-banda y ecualizador de 3 bandas, como una cascada de 3 biquads (filtros IIR de
-segundo orden) con una MAC secuencial de un solo multiplicador (20 ciclos por muestra, 2 en bypass).
+**Los tres filtros del reproductor y el ecualizador de 5 bandas se implementan en este módulo**
+(ninguno en software): una cascada de 8 biquads (filtros IIR de segundo orden) con una MAC
+secuencial de un solo multiplicador (50 ciclos por muestra, 2 en bypass). Las etapas 0 a 2 son el
+filtro de SW[1:0] (pasa-altos, pasa-banda o ecualizador de 3 bandas) y las 3 a 7, las bandas del
+ecualizador de 5 bandas.
 El filtro activo depende de los coeficientes que carga el software; el estado se guarda por
 separado para cada canal. El diseño de los filtros y el modelo de referencia en punto fijo, que el
 RTL reproduce bit a bit, están en [`dsp/README.md`](dsp/README.md). La especificación del módulo
@@ -206,21 +212,22 @@ RTL reproduce bit a bit, están en [`dsp/README.md`](dsp/README.md). La especifi
 | Offset | Registro | Acceso | Contenido |
 |---|---|---|---|
 | `0x00` | CTRL | RW | bit 0 EN (1 = filtrar, 0 = bypass), bit 1 LIMPIAR (borra el estado), bit 2 CANAL (0 = izq., 1 = der.) |
-| `0x04` | STATUS | R | bit 0 LISTO, bit 1 OCUPADO, bit 2 SATURO (alguna etapa saturó; se borra con LIMPIAR o al escribir COEF_DATA) |
+| `0x04` | STATUS | R | bit 0 LISTO, bit 1 OCUPADO, bit 2 SATURO (alguna etapa o la salida saturó; se borra con LIMPIAR o al escribir COEF_DATA) |
 | `0x08` | DATA_IN | RW | muestra de 16 bits con signo; escribirla inicia el procesamiento (se descarta si OCUPADO = 1) |
 | `0x0C` | DATA_OUT | R | resultado de 16 bits con signo |
-| `0x10` | COEF_IDX | RW | índice del coeficiente (0–14: etapa·5 + b0, b1, b2, a1, a2) |
-| `0x14` | COEF_DATA | RW | coeficiente Q3.15 de 18 bits en la posición COEF_IDX (se lee extendido en signo); escribirlo borra el estado; con índice ≥ 15 se ignora |
-| `0x18` | INFO | R | `0xD5F1020F`: ID `0xD5F1`, versión `0x02`, 15 coeficientes |
+| `0x10` | COEF_IDX | RW | índice del coeficiente (0–39: etapa·5 + b0, b1, b2, a1, a2) |
+| `0x14` | COEF_DATA | RW | coeficiente Q3.15 de 18 bits en la posición COEF_IDX (se lee extendido en signo); escribirlo borra el estado; con índice ≥ 40 se ignora |
+| `0x18` | INFO | R | `0xD5F10328`: ID `0xD5F1`, versión `0x03`, 40 coeficientes |
 
 Al reset cada etapa es la identidad (`b0 = 1,0`), así que con EN = 1 y sin cargar coeficientes el
 audio pasa sin cambios. Uso por muestra: escribir CTRL (EN y CANAL) → escribir DATA_IN → esperar
-STATUS.LISTO → leer DATA_OUT. Verificado en simulación (`tests/hw/`): 12 casos de humo en Questa y
-23 pruebas en cocotb contra el modelo bit-exacto (vectores, estéreo, cambio de filtro y tiempos
-ciclo a ciclo). En la placa, `tests/hex-dsp/` pasa los vectores de 44,1 kHz por el módulo con el
-mismo driver y la misma tabla del reproductor: los tres filtros, el bypass y los dos canales dan
-exactamente la salida del modelo. Síntesis: 586 ALMs y 1 bloque DSP, con 7,3 ns de margen a
-50 MHz ([`dsp/sintesis-modulo.md`](dsp/sintesis-modulo.md)). Integración en el reproductor y
+STATUS.LISTO → leer DATA_OUT. Versión `0x03` verificada en simulación (`tests/hw/`): 16 casos de
+humo en Questa y 39 pruebas en cocotb contra el modelo bit-exacto (vectores de los filtros y del
+ecualizador de 5 bandas, estéreo, cambios de filtro y tiempos ciclo a ciclo). En la placa,
+`tests/hex-dsp/` pasa los vectores de 44,1 kHz por el módulo con el mismo driver y la misma tabla
+del reproductor; con la versión `0x02` los tres filtros, el bypass y los dos canales dieron
+exactamente la salida del modelo. Síntesis de la versión `0x03`: 1 278 ALMs (DE1-SoC) y 1 bloque
+DSP, con 5,9 ns de margen a 50 MHz ([`dsp/sintesis-modulo.md`](dsp/sintesis-modulo.md)). Integración en el reproductor y
 tiempo de cambio de filtro: [`dsp/integracion-soc.md`](dsp/integracion-soc.md).
 
 ### 3.10 `vga_texto` — pantalla VGA de texto (hardware propio)
@@ -271,7 +278,7 @@ Resumen de los módulos y el requisito que cubre cada uno:
 | `sdmmc` + `fat` | Lectura de la microSD (controlador del HPS) y FAT32 | SD mediante el HPS; ≥10 canciones | Listo (solo lectura, directorio raíz) |
 | `wav` | Formato (PCM 16 bits, 8/16/44.1 kHz) y metadatos `LIST/INFO` | Formatos; metadatos | Listo |
 | `remuestreo` | 4 a 48 kHz → 44.1 kHz (interpolación lineal) | Formatos (codec fijo a 44.1 kHz) | Listo |
-| `filtros` + `dsp` | 4 posiciones con SW[1:0]: bypass, pasa-altos, pasa-banda y ecualizador, los tres en `dsp_filter` | Filtros; latencia < 100 ms | Listo: 95,8 ms medidos |
+| `filtros` + `dsp` | 4 posiciones con SW[1:0]: bypass, pasa-altos, pasa-banda y ecualizador, los tres en `dsp_filter`; ecualizador de 5 bandas con SW2-SW7 | Filtros; latencia < 100 ms | Listo: 95,8 ms medidos (filtros de SW[1:0]) |
 | `volumen` + `adc` | Ganancia desde el potenciómetro | Control de volumen | Básico |
 | `audio` | Cola de 4096 muestras hacia el FIFO del codec, por interrupción | Reproducción sin cortes | Listo |
 | `player` | Estados, botones, canción, tiempo, avance automático | Controles; reproducción continua; cambio < 2 s | Listo |

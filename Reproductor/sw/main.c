@@ -2,9 +2,9 @@
  * Reproductor de audio - DE1-SoC o DE10-Standard, HPS en bare metal.
  *
  * Esqueleto de la aplicacion: inicializa todos los perifericos y corre el lazo principal
- * (botones -> player, switches -> filtro, ADC -> volumen, audio, interfaz). La fuente de audio
- * son los .wav de la SD (player.c); si la SD no responde o no tiene .wav, suena un tono de
- * prueba (tono.c).
+ * (botones -> player, switches -> filtro y ecualizador de 5 bandas, ADC -> volumen, audio,
+ * interfaz). La fuente de audio son los .wav de la SD (player.c); si la SD no responde o no tiene
+ * .wav, suena un tono de prueba (tono.c).
  */
 #include <stdint.h>
 
@@ -88,7 +88,7 @@ int main(void)
     for (;;) {
         /* Entradas */
         player_eventos(keys_eventos());
-        filtros_seleccionar((filtro_t)(switches_leer() & 0x3u));
+        filtros_actualizar(switches_leer());    /* SW[1:0] filtro, SW2-SW7 ecualizador */
         volumen_desde_adc(adc_leer(0));
 
         /* Audio: llenar la cola del codec (la interrupcion la pasa al FIFO) */
