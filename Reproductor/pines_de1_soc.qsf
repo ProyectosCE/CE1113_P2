@@ -153,7 +153,8 @@ set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to vga_blank_n
 set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to vga_sync_n
 
 # ---- Modulo Bluetooth HC-06 (GPIO_0[0] y GPIO_0[1] en JP1) ----
-# Pin 1 recibe TXD del HC-06; Pin 2 transmite hacia RXD del HC-06.
+# GPIO_0[0] (pin 1/AC18) recibe TXD del HC-06.
+# GPIO_0[1] (pin 2/Y17) transmite hacia RXD del HC-06.
 set_location_assignment PIN_AC18 -to bt_uart_external_interface_RXD
 set_location_assignment PIN_Y17  -to bt_uart_external_interface_TXD
 set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to bt_uart_external_interface_RXD
