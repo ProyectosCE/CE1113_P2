@@ -20,6 +20,8 @@
 #include "placa.h"
 #include "sdmmc.h"
 #include "switches.h"
+// Extra BlueTooth UART
+#include "bt_uart.h"
 
 #include "fat.h"
 #include "filtros.h"
@@ -65,6 +67,8 @@ int main(void)
     adc_iniciar();
     ui_iniciar();
     filtros_iniciar();
+    // Extra BlueTooth UART
+    bt_uart_iniciar();
 
     informar("hex_ctrl", hex_id() == 0x4E58u);
     informar("dsp_filter", dsp_iniciar() == 0);
@@ -87,8 +91,10 @@ int main(void)
 
     for (;;) {
         /* Entradas */
-        player_eventos(keys_eventos());
-        filtros_seleccionar((filtro_t)(switches_leer() & 0x3u));
+        uint32_t sw = switches_leer();
+        player_fuente_bt((int)((sw >> 9) & 1u));
+        player_eventos(keys_eventos() | bt_uart_eventos());
+        filtros_seleccionar((filtro_t)(sw & 0x3u));
         volumen_desde_adc(adc_leer(0));
 
         /* Audio: llenar la cola del codec (la interrupcion la pasa al FIFO) */
