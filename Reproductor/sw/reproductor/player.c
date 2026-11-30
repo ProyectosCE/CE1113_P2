@@ -276,6 +276,11 @@ void player_fuente_bt(int activo)
 
 void player_eventos(uint32_t eventos)
 {
+    if (eventos & BT_EVENTO_SYNC) {
+        bt_uart_enviar_cmd(modo_bt ? 'I' : 'O');
+        bt_uart_enviar_estado((uint8_t)estado, (uint8_t)cancion,
+                              (uint16_t)segundos);
+    }
     if (eventos & KEY_PLAY_PAUSA) {
         estado = (estado == PLAYER_REPRODUCIENDO) ? PLAYER_PAUSADO : PLAYER_REPRODUCIENDO;
         ++cambios;

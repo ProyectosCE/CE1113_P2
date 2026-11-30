@@ -13,6 +13,9 @@
 #define BT_RX_EVENTO        0x03u   /* Comando remoto (KEY_*) */
 #define BT_RX_FIN           0x04u   /* Fin del stream actual */
 
+/* Bit reservado dentro de BT_RX_EVENTO: consultar fuente/estado actual. */
+#define BT_EVENTO_SYNC      0x80u
+
 void bt_uart_iniciar(void);
 void bt_uart_enviar_cmd(uint8_t cmd);
 void bt_uart_enviar_estado(uint8_t estado, uint8_t cancion, uint16_t segundos);
