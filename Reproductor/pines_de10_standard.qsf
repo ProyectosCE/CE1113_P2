@@ -153,9 +153,8 @@ set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to vga_blank_n
 set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to vga_sync_n
 
 # ---- Modulo Bluetooth HC-06 (GPIO[0] y GPIO[1] en JP1) ----
-# Descomentar cuando agregues el conduit "bt_uart" en reproductor.qsys:
-# set_location_assignment PIN_W15 -to bt_uart_TXD
-# set_location_assignment PIN_AK2 -to bt_uart_RXD
-# set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to bt_uart_TXD
-# set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to bt_uart_RXD
-# set_instance_assignment -name WEAK_PULL_UP_RESISTOR ON -to bt_uart_TXD
+set_location_assignment PIN_W15 -to bt_uart_TXD
+set_location_assignment PIN_AK2 -to bt_uart_RXD
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to bt_uart_TXD
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to bt_uart_RXD
+set_instance_assignment -name WEAK_PULL_UP_RESISTOR ON -to bt_uart_TXD
