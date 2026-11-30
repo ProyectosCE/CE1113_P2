@@ -41,7 +41,8 @@ sw/
 | `leds`, `switches` | PIO | Listo |
 | `keys` | Botones por interrupción (GIC ID 73); entrega eventos al lazo principal | Listo |
 | `adc` | LTC2308, conversión continua | Listo |
-| `audio` | Audio Core por interrupción (GIC ID 72) con cola de 4096 muestras estéreo (unos 93 ms, `AUDIO_COLA`); si la cola se vacía manda silencio | Listo |
+| `audio` | Audio Core por interrupción (GIC ID 72) con cola de 2048 muestras estéreo (unos 46 ms, `AUDIO_COLA`); si la cola se vacía manda silencio | Listo |
+| `bt_uart` | UART 8N1 propio a 115200 bit/s: divisor programable, FIFO RX de 8 KiB en M10K, FIFO TX, IRQ 74 por umbral y tramas con CRC8 | Listo |
 | `hex` | `hex_ctrl_0` | Listo |
 | `dsp` | `dsp_filter_0` (versión `0x03`, 8 etapas): habilitar, cargar los 40 coeficientes Q3.15, procesar una muestra de un canal, leer SATURO | Listo |
 | `vga` | `vga_texto_0`: celdas de 80x30 con copia en memoria (solo escribe lo que cambia), texto UTF-8/Latin-1 | Listo |
@@ -60,6 +61,19 @@ sw/
 | `wav` | Cabecera WAV (PCM 16 bits, mono/estéreo) y metadatos `LIST/INFO` (título, artista, álbum) antes o después de `data` | Listo |
 | `remuestreo` | Cualquier frecuencia de 4 a 48 kHz → 44.1 kHz, interpolación lineal | Listo |
 | `tono` | Tono de 441 Hz de prueba | Respaldo: suena solo si no hay SD o no tiene `.wav` |
+
+### Streaming Bluetooth
+
+Con SW9 activo, la placa abre un receptor G.711 μ-law mono de 8 kHz/8 bits. El cliente envía
+bloques de 96 muestras cada 12 ms (unos 85 kbit/s incluyendo UART y protocolo), por debajo de
+los 115,2 kbit/s del HC-06. La FIFO de hardware absorbe hasta un segundo de ráfaga y el ARM
+mantiene 1024 muestras comprimidas; antes de sonar prellena 192 muestras y vuelve a prellenar
+si hay jitter. Play/Pause/Stop viajan como eventos independientes y el estado devuelto pausa o
+reanuda el productor del cliente.
+
+El periférico propio está en `0xFF206000`, usa `f2h_irq0[2]` (GIC 74) y expone divisor, umbral,
+niveles y banderas de desborde. El HC-06 debe configurarse una vez a 115200 con
+`sw/tests/configurar_hc06_115200.py` (`AT+BAUD8` en firmware linvor).
 
 ## Qué hace hoy el programa
 

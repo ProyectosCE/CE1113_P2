@@ -89,6 +89,7 @@ int main(void)
     for (;;) {
         /* Entradas */
         uint32_t sw = switches_leer();
+        bt_uart_modo_eco((int)((sw >> 8) & 1u));  /* SW8=1 y SW9=0: prueba física de eco */
         player_fuente_bt((int)((sw >> 9) & 1u));
         player_eventos(keys_eventos() | bt_uart_eventos());
         filtros_actualizar(sw);                 /* SW[1:0] filtro, SW2-SW7 ecualizador */
@@ -97,7 +98,12 @@ int main(void)
         /* Audio: llenar la cola del codec (la interrupcion la pasa al FIFO) */
         for (uint32_t libre = audio_espacio(); libre > 0; --libre) {
             int16_t izq = 0, der = 0;
-            if (player_estado() == PLAYER_REPRODUCIENDO) {
+            /* Aunque el UART propio tiene 8 KiB en M10K, procesar con frecuencia reduce
+             * latencia y mantiene el anillo de tramas del ARM por debajo de su limite. */
+            if (player_modo_bt() && (libre & 7u) == 0u)
+                bt_uart_procesar();
+            /* En modo BT el audio suena siempre: el estado/botones no deben bloquearlo */
+            if (player_estado() == PLAYER_REPRODUCIENDO || player_modo_bt()) {
                 if (player_muestra(&izq, &der))
                     player_muestra_enviada();
                 else if (player_modo_bt())
@@ -109,6 +115,10 @@ int main(void)
         }
 
         /* Salidas */
+        if (player_modo_bt())
+            bt_uart_procesar();
         ui_actualizar();
+        if (player_modo_bt())
+            bt_uart_procesar();
     }
 }

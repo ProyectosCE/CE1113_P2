@@ -2,7 +2,7 @@
 """
 Cliente Bluetooth (HC-06) para el Reproductor FPGA/HPS (DE1-SoC / DE10-Standard).
 - Convierte cualquier WAV PCM (8/16/24/32 bits, mono/estéreo, cualquier Fs) a 8 kHz, 8-bit unsigned mono.
-- Envía el audio por bloques de <= 256 bytes con control de flujo y verificación CRC-8.
+- Codifica G.711 mu-law de 8 bits y envia bloques tolerantes a errores.
 - Controla Play / Pause / Stop y sincroniza el estado en tiempo real con la placa.
 """
 
@@ -20,20 +20,26 @@ import serial.tools.list_ports
 # ==============================================================================
 # PROTOCOLO DE STREAMING (debe coincidir con sw/drivers/bt_uart.h)
 # ==============================================================================
-BAUDRATE = 115200        # El HC-06 de la placa esta configurado a 115200 baudios
+BAUDRATE = 115200        # HC-06: AT+BAUD8; coincide con el divisor 434 del UART propio
 PUERTO_PREFERIDO = "/dev/rfcomm0"
-BT_PRE_RX = 0xAA         # PC -> placa: [0xAA, tipo, longitud8, payload]
+BT_PRE_RX = 0xAA         # PC -> placa: [0xAA, 0x55, tipo, seq, len, payload, crc8]
 BT_PRE_TX = 0x55         # Placa -> PC: [0x55, comando, ...]
-PAYLOAD_MAX = 255
+BT_SYNC2 = 0x55          # PC -> placa: [0xAA, 0x55, tipo, seq, len, payload, crc8]
+PAYLOAD_MAX = 160        # debe coincidir con PAYLOAD_MAX en bt_uart.c
+BLOQUE_PCM = 96          # 12 ms; trama de 102 B, flujo total aproximado 8.5 kB/s
+PCM_BYTES_POR_SEGUNDO = 8000
 
 BT_RX_META = 0x01
-BT_RX_AUDIO = 0x02
 BT_RX_EVENTO = 0x03
 BT_RX_FIN = 0x04
+BT_RX_MULAW = 0x07
 
 BT_TX_INICIO = ord("I")
 BT_TX_SALIDA = ord("O")
 BT_TX_PEDIR_AUDIO = ord("R")
+BT_TX_META_OK = ord("M")
+BT_TX_VERSION = ord("V")
+BT_TX_DIAG = ord("D")
 BT_TX_ESTADO = ord("E")
 BT_TX_STOP = ord("S")
 BT_TX_ANTERIOR = ord("P")
@@ -43,7 +49,30 @@ KEY_PLAY_PAUSA = 1 << 0
 KEY_STOP = 1 << 1
 KEY_ANTERIOR = 1 << 2
 KEY_SIGUIENTE = 1 << 3
+KEY_STREAM_START = 1 << 6
 KEY_SYNC = 1 << 7
+PROTOCOLO_ESPERADO = 11
+# Prueba de enlace: BT_PRUEBA=55 (hex) envia tramas con payload constante en vez de audio
+PATRON_PRUEBA = int(os.environ["BT_PRUEBA"], 16) if os.environ.get("BT_PRUEBA") else None
+
+def _codigo_mulaw(muestra_u8: int) -> int:
+    """Convierte PCM unsigned lineal a G.711 mu-law (ITU-T G.711)."""
+    muestra = (muestra_u8 - 128) << 8
+    signo = 0x80 if muestra < 0 else 0
+    if muestra < 0:
+        muestra = -muestra
+    muestra = min(muestra, 32635) + 0x84
+    exponente = min(7, muestra.bit_length() - 8)
+    mantisa = (muestra >> (exponente + 3)) & 0x0F
+    return (~(signo | (exponente << 4) | mantisa)) & 0xFF
+
+
+MULAW_ENCODE = bytes(_codigo_mulaw(i) for i in range(256))
+
+
+def codificar_mulaw(pcm: bytes) -> bytes:
+    """Una muestra PCM de 8 kHz por cada byte G.711 mu-law."""
+    return pcm.translate(MULAW_ENCODE)
 
 ESTADOS_PLACA = {
     0: "DETENIDO (STOP)",
@@ -201,6 +230,21 @@ class ClienteBluetoothAudio:
         self.stream_activo = False
         self.estado_placa = 0
         self.bt_listo = False
+        self.seq_datos = 0
+        self.hist = {}
+        self.fw_version: int | None = None
+        self.meta_confirmada = False
+        self.tx_deadline = 0.0
+        self.n_r = 0                            # compatibilidad/diagnostico con firmware anterior
+        self.n_blq = 0
+        self.bytes_tx = 0
+        self.diag_rx_bytes = 0
+        self.diag_consumidos = 0
+        self.diag_buffer = 0
+        self.diag_malas = 0
+        self.diag_perdidos = 0
+        self.stream_cv = threading.Condition()
+        self.tx_thread: threading.Thread | None = None
 
         # Variables de interfaz (máximo 9 elementos visuales principales por bloque)
         self.puerto_var = tk.StringVar()
@@ -209,6 +253,7 @@ class ClienteBluetoothAudio:
         self.archivo_var = tk.StringVar(value="Ningún WAV cargado")
         self.estado_placa_var = tk.StringVar(value="Sin sincronizar")
         self.info_placa_var = tk.StringVar(value="Filtro: -- | Vol: -- | Progreso: 0%")
+        self.flujo_var = tk.StringVar(value="FW BT: -- | Stream: detenido | Meta: -- | TX: 0 B")
         self.progreso_tx_var = tk.DoubleVar(value=0.0)
 
         self._construir_ui()
@@ -262,6 +307,9 @@ class ClienteBluetoothAudio:
         lbl_detalle = tk.Label(frame_ctrl, textvariable=self.info_placa_var, bg=bg_main, fg="#333333")
         lbl_detalle.grid(row=2, column=0, columnspan=4, pady=(0, 2))
 
+        lbl_flujo = tk.Label(frame_ctrl, textvariable=self.flujo_var, bg=bg_main, fg="#7F6000")
+        lbl_flujo.grid(row=3, column=0, columnspan=4, pady=(0, 2))
+
     def _refrescar_puertos(self):
         puertos = [p.device for p in serial.tools.list_ports.comports()]
         # Algunos backends de pyserial no enumeran dispositivos RFCOMM aunque el nodo exista.
@@ -288,10 +336,13 @@ class ClienteBluetoothAudio:
             self.running = True
             self.rx_thread = threading.Thread(target=self._hilo_recepcion, daemon=True)
             self.rx_thread.start()
+            self.tx_thread = threading.Thread(target=self._hilo_envio, daemon=True)
+            self.tx_thread.start()
 
             self.estado_conn_var.set(f"Conectado ({os.path.basename(puerto)})")
             self.btn_conectar.configure(text="Desconectar")
             self.bt_listo = False
+            self.fw_version = None
             self.estado_placa_var.set("Esperando SW9 (fuente Bluetooth)")
 
             # Consultar el estado actual: funciona aunque SW9 ya estuviera arriba al conectar.
@@ -303,6 +354,9 @@ class ClienteBluetoothAudio:
         self.running = False
         self.stream_activo = False
         self.bt_listo = False
+        self.meta_confirmada = False
+        with self.stream_cv:
+            self.stream_cv.notify_all()
         if self.ser:
             try:
                 self.ser.close()
@@ -313,20 +367,56 @@ class ClienteBluetoothAudio:
         self.btn_conectar.configure(text="Conectar")
         self.btn_enviar.configure(state="disabled")
         self.estado_placa_var.set("Sin sincronizar")
+        self.flujo_var.set("FW BT: -- | Stream: detenido | Meta: -- | TX: 0 B")
+
+    @staticmethod
+    def _mascara(datos: bytes) -> bytes:
+        """XOR con la misma secuencia que mascara_iniciar() del firmware (anti-rachas de ceros)."""
+        m = 0xB7
+        out = bytearray()
+        for b in datos:
+            out.append(b ^ m)
+            m = (m * 5 + 0x3B) & 0xFF
+        return bytes(out)
+
+    @staticmethod
+    def _crc8(datos: bytes) -> int:
+        crc = 0
+        for b in datos:
+            crc ^= b
+            for _ in range(8):
+                crc = ((crc << 1) ^ 0x07) & 0xFF if crc & 0x80 else (crc << 1) & 0xFF
+        return crc
 
     def _construir_trama(self, tipo: int, payload: bytes = b"") -> bytes:
+        """Contrato v10: [AA][55][TIPO][SEQ][LEN][PAYLOAD][CRC8].
+        CONTROL (META/EVENTO/FIN): SEQ=0. DATOS (MULAW): SEQ incrementa por trama."""
         if len(payload) > PAYLOAD_MAX:
             raise ValueError(f"Payload Bluetooth demasiado grande: {len(payload)}")
-        return bytes([BT_PRE_RX, tipo, len(payload)]) + payload
+        seq = 0
+        if tipo == BT_RX_MULAW:
+            seq = self.seq_datos
+            self.seq_datos = (self.seq_datos + 1) & 0xFF
+        cuerpo = bytes([tipo, seq, len(payload)]) + payload
+        cuerpo += bytes([self._crc8(cuerpo)])
+        trama = bytes([BT_PRE_RX, BT_SYNC2]) + self._mascara(cuerpo)
+        if tipo == BT_RX_MULAW:
+            self.hist[seq] = trama
+        return trama
 
-    def _enviar_trama(self, tipo: int, payload: bytes = b"") -> bool:
+    def _enviar_trama(self, tipo: int, payload: bytes = b"", flush: bool = True) -> bool:
         if not self.ser or not self.ser.is_open:
             return False
         trama = self._construir_trama(tipo, payload)
         with self.tx_lock:
             try:
-                self.ser.write(trama)
-                self.ser.flush()
+                escritos = self.ser.write(trama)
+                if escritos != len(trama):
+                    raise serial.SerialTimeoutException(
+                        f"Trama UART incompleta: {escritos}/{len(trama)} bytes"
+                    )
+                if flush:               # tcdrain sobre rfcomm puede tardar cientos de ms
+                    self.ser.flush()
                 return True
             except Exception as e:
                 self.root.after(0, lambda: messagebox.showerror("Error UART", str(e)))
@@ -335,6 +425,22 @@ class ClienteBluetoothAudio:
 
     def _enviar_evento(self, evento: int) -> bool:
         return self._enviar_trama(BT_RX_EVENTO, bytes([evento & 0xFF]))
+
+    def _actualizar_flujo(self, estado: str | None = None):
+        if estado is None:
+            estado = "activo" if self.stream_activo else "detenido"
+        meta = "OK" if self.meta_confirmada else "esperando"
+        texto = (
+            f"FW BT: {self.fw_version if self.fw_version is not None else '--'} | "
+            f"Stream: {estado} | Meta: {meta} | TX: {self.bytes_tx} B "
+            f"({self.n_blq} bloques) | R: {self.n_r}"
+        )
+        if self.fw_version is not None and self.fw_version >= 4:
+            texto += (
+                f"\nDE1 RX: {self.diag_rx_bytes} B | PLAY: {self.diag_consumidos} | "
+                f"BUF: {self.diag_buffer} | ERR: {self.diag_malas}/{self.diag_perdidos}"
+            )
+        self.root.after(0, lambda t=texto: self.flujo_var.set(t))
 
     def _cargar_wav(self):
         ruta = filedialog.askopenfilename(
@@ -369,14 +475,15 @@ class ClienteBluetoothAudio:
         payload += self._campo_meta(self.wav_meta.get("titulo", ""))
         payload += self._campo_meta(self.wav_meta.get("artista", ""))
         payload += self._campo_meta(self.wav_meta.get("album", ""))
-        return self._enviar_trama(BT_RX_META, payload)
+        enviado = self._enviar_trama(BT_RX_META, payload)
+        if enviado:
+            self._actualizar_flujo("metadata enviada")
+        return enviado
 
     def _sincronizar(self) -> bool:
         """Consulta SW9/estado; la placa responde I u O y luego su estado."""
-        enviado = self._enviar_evento(KEY_SYNC)
-        if enviado and self.bt_listo:
-            self._enviar_metadatos()
-        return enviado
+        # No reenviar metadatos aqui: la placa reinicia tiempo y remuestreo al recibirlos.
+        return self._enviar_evento(KEY_SYNC)
 
     def _iniciar_stream(self):
         if not self.wav_pcm_8k or not self.ser or not self.ser.is_open:
@@ -387,9 +494,17 @@ class ClienteBluetoothAudio:
         with self.stream_lock:
             self.stream_pos = 0
             self.stream_activo = True
+        self.meta_confirmada = False
+        self.tx_deadline = 0.0
+        self.n_r = 0
+        self.n_blq = 0
+        self.bytes_tx = 0
         self.progreso_tx_var.set(0.0)
-        self._enviar_metadatos()
-        self._enviar_evento(KEY_PLAY_PAUSA)
+        # Por ahora solo audio: sin metadatos (reinician el buffer) ni toggle de play.
+        # Debe ir al final: en firmware actual abre PCM 8 kHz y fuerza PLAY.
+        self._enviar_evento(KEY_STREAM_START)
+        with self.stream_cv:
+            self.stream_cv.notify_all()
 
     def _play(self):
         if not self.wav_pcm_8k:
@@ -407,28 +522,82 @@ class ClienteBluetoothAudio:
         with self.stream_lock:
             self.stream_activo = False
             self.stream_pos = 0
+        self.meta_confirmada = False
+        with self.stream_cv:
+            self.stream_cv.notify_all()
         self.progreso_tx_var.set(0.0)
+        self._actualizar_flujo("detenido")
         self._enviar_evento(KEY_STOP)
 
-    def _enviar_bloque_solicitado(self):
-        """La placa llama con 'R'; solo entonces se entrega el siguiente bloque."""
+    def _hilo_envio(self):
+        """Productor PCM temporizado a 8000 bytes/s.
+
+        Solo depende de que la placa reporte PLAY. Metadata, 'M' y los creditos antiguos
+        son diagnostico opcional: nunca bloquean el audio.
+        """
+        yo = threading.current_thread()
+        while self.running and self.tx_thread is yo:
+            with self.stream_cv:
+                while self.running and self.tx_thread is yo:
+                    if self.stream_activo and self.estado_placa == 1:
+                        break
+                    else:
+                        self.stream_cv.wait(0.1)
+
+                if not self.running or self.tx_thread is not yo:
+                    break
+
+            ahora = time.monotonic()
+            if self.tx_deadline < ahora:
+                self.tx_deadline = ahora
+            enviados = self._enviar_bloque_stream()
+            if enviados <= 0:
+                continue
+
+            self.tx_deadline += enviados / PCM_BYTES_POR_SEGUNDO
+            with self.stream_cv:
+                espera = self.tx_deadline - time.monotonic()
+                if espera > 0:
+                    self.stream_cv.wait(espera)
+
+    def _enviar_bloque_stream(self) -> int:
+        """Envia el siguiente bloque y devuelve cuantos bytes PCM avanzaron."""
+        terminado = False
+        enviados = 0
         with self.stream_lock:
             if not self.stream_activo:
-                self._enviar_trama(BT_RX_FIN)
-                return
+                return 0
             inicio = self.stream_pos
-            fin = min(inicio + PAYLOAD_MAX, len(self.wav_pcm_8k))
+            fin = min(inicio + BLOQUE_PCM, len(self.wav_pcm_8k))
             bloque = self.wav_pcm_8k[inicio:fin]
-            if bloque and self._enviar_trama(BT_RX_AUDIO, bloque):
+            payload = codificar_mulaw(bloque)
+            if PATRON_PRUEBA is not None and bloque:
+                payload = bytes([PATRON_PRUEBA]) * len(bloque)
+            if bloque and self._enviar_trama(BT_RX_MULAW, payload, flush=False):
                 self.stream_pos = fin
+                enviados = len(bloque)
+                self.n_blq += 1
+                self.bytes_tx += enviados
             terminado = self.stream_pos >= len(self.wav_pcm_8k)
             posicion = self.stream_pos
             if terminado:
                 self.stream_activo = False
-                self._enviar_trama(BT_RX_FIN)
+
+        if terminado:
+            self._enviar_trama(BT_RX_FIN)
+            with self.stream_cv:
+                self.stream_cv.notify_all()
 
         pct = (posicion / len(self.wav_pcm_8k)) * 100.0
         self.root.after(0, lambda p=pct: self.progreso_tx_var.set(p))
+        if self.n_blq == 1 or self.n_blq % 25 == 0 or terminado:
+            self._actualizar_flujo("enviando" if not terminado else "transmitido")
+            print(
+                f"[TX] bytes={self.bytes_tx} bloques={self.n_blq} "
+                f"R_compat={self.n_r} meta={'ok' if self.meta_confirmada else 'pendiente'}",
+                flush=True,
+            )
+        return enviados
 
     def _hilo_recepcion(self):
         """Procesa solicitudes de flujo y estado enviadas por la placa."""
@@ -446,36 +615,113 @@ class ClienteBluetoothAudio:
                         continue
 
                     cmd = buf[1]
-                    frame_len = 6 if cmd == BT_TX_ESTADO else 2
+                    if cmd == BT_TX_ESTADO:
+                        frame_len = 6
+                    elif cmd == BT_TX_VERSION:
+                        frame_len = 3
+                    elif cmd == BT_TX_DIAG:
+                        frame_len = 39              # 55 'D' + 36 B + CRC8
+                    elif cmd == ord("X"):
+                        if len(buf) < 3:
+                            break
+                        frame_len = 4 + buf[2]      # 55 'X' n + n B + CRC8
+                    else:
+                        frame_len = 2
                     if len(buf) < frame_len:
                         break
-                    payload = bytes(buf[2:frame_len])
+                    if cmd in (BT_TX_DIAG, ord("X")):
+                        cuerpo = bytes(buf[2:frame_len - 1])
+                        if self._crc8(cuerpo) != buf[frame_len - 1]:
+                            del buf[0]
+                            continue
+                        payload = cuerpo
+                    else:
+                        payload = bytes(buf[2:frame_len])
                     del buf[:frame_len]
                     self._procesar_trama_placa(cmd, payload)
-            except Exception:
+            except Exception as e:
+                print(f"[RX] error: {e}", flush=True)
                 if self.running:
                     self.root.after(0, self._desconectar)
                 break
 
     def _procesar_trama_placa(self, cmd: int, payload: bytes):
         if cmd == BT_TX_PEDIR_AUDIO:
-            self._enviar_bloque_solicitado()
+            # Compatibilidad con firmware pull anterior. El flujo actual es push temporizado.
+            self.n_r += 1
+            if self.stream_activo and not self.meta_confirmada:
+                self.meta_confirmada = True
+                self.tx_deadline = 0.0
+                with self.stream_cv:
+                    self.stream_cv.notify_all()
+                self._actualizar_flujo("compatibilidad R")
+        elif cmd == BT_TX_META_OK:
+            if self.stream_activo:
+                self.meta_confirmada = True
+                self.tx_deadline = 0.0
+                with self.stream_cv:
+                    self.stream_cv.notify_all()
+                self._actualizar_flujo("listo")
+        elif cmd == BT_TX_VERSION and len(payload) == 1:
+            self.fw_version = payload[0]
+            print(f"[DE1] firmware Bluetooth v{self.fw_version}", flush=True)
+            self._actualizar_flujo()
+            if self.fw_version != PROTOCOLO_ESPERADO:
+                self.root.after(
+                    0,
+                    lambda: messagebox.showwarning(
+                        "Firmware Bluetooth",
+                        f"La placa usa protocolo {self.fw_version}; el cliente espera {PROTOCOLO_ESPERADO}.",
+                    ),
+                )
+        elif cmd == BT_TX_DIAG and len(payload) == 36:
+            (_tramas, self.diag_rx_bytes, self.diag_consumidos,
+             self.diag_buffer, _raw, self.diag_malas,
+             self.diag_perdidos, gaps, fifo_max, irqs, raw_total) = struct.unpack("<IIIHHIIIHHI", payload)
+            print(
+                f"[DE1] tramas={_tramas} RX={self.diag_rx_bytes} B "
+                f"PLAY={self.diag_consumidos} BUF={self.diag_buffer} RAW={_raw} "
+                f"ERR={self.diag_malas} PERD={self.diag_perdidos} "
+                f"GAPS={gaps} FIFOMAX={fifo_max} IRQ={irqs} RAWTOT={raw_total}",
+                flush=True,
+            )
+            self._actualizar_flujo("enviando" if self.stream_activo else "activo")
+        elif cmd == ord("X") and len(payload) >= 1:
+            rx = payload[1:]
+            claro = self._mascara(rx[2:]) if len(rx) > 3 else b""
+            seq = claro[1] if len(claro) > 1 else None
+            esperado = self.hist.get(seq)
+            crc_calc = self._crc8(claro[:-1]) if claro else 0
+            print(f"[X] placa recibio ({len(rx)} B): {rx.hex(' ')}", flush=True)
+            print(f"[X] CRC recibido={claro[-1]:02x} calculado={crc_calc:02x}", flush=True)
+            if esperado is not None:
+                print(f"[X] PC envio seq={seq} ({len(esperado)} B): {esperado.hex(' ')}", flush=True)
+                for i, (a, b) in enumerate(zip(esperado, rx)):
+                    if a != b:
+                        print(f"[X]   byte {i}: envio {a:02x} ({a:08b}) -> recibio {b:02x} ({b:08b})", flush=True)
+            else:
+                print(f"[X] el PC no tiene la trama seq={seq} en su historial", flush=True)
         elif cmd == BT_TX_INICIO:
             self.bt_listo = True
-            self._enviar_metadatos()
             self.root.after(0, lambda: self.estado_placa_var.set("Bluetooth listo; selecciona WAV y Play"))
             if self.wav_pcm_8k:
                 self.root.after(0, lambda: self.btn_enviar.configure(state="normal"))
         elif cmd == BT_TX_SALIDA:
             self.bt_listo = False
             self.stream_activo = False
+            self.meta_confirmada = False
+            with self.stream_cv:
+                self.stream_cv.notify_all()
             self.root.after(0, lambda: self.btn_enviar.configure(state="disabled"))
             self.root.after(0, lambda: self.estado_placa_var.set("SW9 apagado; fuente SD/tonos"))
+            self._actualizar_flujo("detenido")
         elif cmd == BT_TX_ESTADO and len(payload) == 4:
             estado_id = payload[0]
             cancion = payload[1] + 1
             segundos = payload[2] | (payload[3] << 8)
             self.estado_placa = estado_id
+            with self.stream_cv:
+                self.stream_cv.notify_all()
             texto_estado = ESTADOS_PLACA.get(estado_id, f"DESCONOCIDO ({estado_id})")
             duracion = (len(self.wav_pcm_8k) + 7999) // 8000 if self.wav_pcm_8k else 0
             progreso = min(100, int(segundos * 100 / duracion)) if duracion else 0
@@ -483,12 +729,18 @@ class ClienteBluetoothAudio:
             texto_info = f"{fuente} | Tiempo: {segundos}/{duracion} s | Progreso: {progreso}%"
             self.root.after(0, lambda: self.estado_placa_var.set(texto_estado))
             self.root.after(0, lambda: self.info_placa_var.set(texto_info))
+            if self.stream_activo:
+                flujo = "enviando" if estado_id == 1 else ("pausado" if estado_id == 2 else "detenido")
+                self._actualizar_flujo(flujo)
         elif cmd in (BT_TX_STOP, BT_TX_ANTERIOR, BT_TX_SIGUIENTE):
             with self.stream_lock:
                 self.stream_pos = 0
                 self.stream_activo = False
+            self.meta_confirmada = False
+            with self.stream_cv:
+                self.stream_cv.notify_all()
             self.root.after(0, lambda: self.progreso_tx_var.set(0.0))
-            self._enviar_metadatos()
+            self._actualizar_flujo("detenido")
 
 
 if __name__ == "__main__":

@@ -7,13 +7,14 @@
 #include "remuestreo.h"
 #include "tono.h"
 
-#define BT_BLOQUE_PEDIDO    255u
 
 static player_estado_t estado;
 static uint32_t cancion, total, muestras, segundos, cambios;
 static uint32_t total_fallback;
 static int usa_sd, modo_bt, abierta, error_apertura;
-static int bt_peticion_activa;
+static int bt_sonando;      /* 0 = llenando el buffer antes de (re)empezar a sonar */
+
+#define BT_PREBUFFER    192u    /* 24 ms: arranque rapido, aun cubre dos bloques UART completos */
 
 static fat_archivo_t archivo;
 static wav_info_t wav;
@@ -27,6 +28,7 @@ static uint32_t bloque_len, bloque_pos, restantes;
 static uint32_t errores_lectura;
 static int ultimo_error_lectura, primer_bloque;
 static uint8_t primeros[16];
+static uint32_t bt_diag_ultimo;
 
 static void limpiar_wav(void)
 {
@@ -74,9 +76,37 @@ static void bt_aplicar_metadatos(void)
 
     remuestreo_iniciar(&rs, wav.frecuencia);
     abierta = 1;
-    bt_peticion_activa = 0;
+    bt_sonando = 0;
     bt_uart_limpiar_fin();
     ++cambios;
+    bt_uart_enviar_estado((uint8_t)estado, (uint8_t)cancion, (uint16_t)segundos);
+    /* Confirmar solo despues de que el player quedo abierto y listo para PCM. */
+    bt_uart_enviar_cmd(BT_TX_META_OK);
+}
+
+/* Camino de arranque robusto por evento corto. Permite reproducir aunque la trama larga de
+ * metadatos se pierda; cuando si llega, bt_aplicar_metadatos reemplaza estos valores. */
+static void bt_asegurar_stream(void)
+{
+    if (!modo_bt)
+        return;
+
+    if (!abierta) {
+        limpiar_wav();
+        wav.frecuencia = 8000u;
+        wav.canales = 1u;
+        wav.bits = 8u;
+        copiar_texto(wav.titulo, sizeof wav.titulo, "Streaming Bluetooth");
+        total = 1u;
+        cancion = 0u;
+        muestras = segundos = 0u;
+        remuestreo_iniciar(&rs, 8000u);
+        abierta = 1;
+        bt_sonando = 0;
+        bt_uart_vaciar_audio();
+        ++cambios;
+    }
+
     bt_uart_enviar_estado((uint8_t)estado, (uint8_t)cancion, (uint16_t)segundos);
 }
 
@@ -90,7 +120,7 @@ static void abrir(uint32_t indice)
 
     if (modo_bt) {
         bt_uart_vaciar_audio();
-        bt_peticion_activa = 0;
+        bt_sonando = 0;
         remuestreo_iniciar(&rs, 8000u);
         return;
     }
@@ -184,34 +214,32 @@ static int muestra_sd(int16_t *izq, int16_t *der)
 
 static int muestra_bt(int16_t *izq, int16_t *der)
 {
-    bt_uart_procesar();
+    /* main.c ya procesa la UART antes de llenar la cola. No sondear el puente LW por cada
+     * muestra de 44.1 kHz: seria trabajo redundante y aumentaria la latencia del audio. */
     bt_aplicar_metadatos();
 
-    /* Mantener una sola peticion en vuelo. Al llegar un bloque completo se habilita
-     * la siguiente; nunca repetir R solamente porque el buffer siga vacio. */
-    if (!bt_peticion_activa && !bt_uart_audio_fin() &&
-        bt_uart_audio_libre() >= BT_BLOQUE_PEDIDO) {
-        bt_uart_enviar_cmd('R');
-        bt_peticion_activa = 1;
-    } else if (bt_peticion_activa &&
-               (bt_uart_audio_disponible() >= BT_BLOQUE_PEDIDO || bt_uart_audio_fin())) {
-        bt_peticion_activa = 0;
+    /* Pre-llenado: no empezar a sonar hasta tener un colchon; asi la latencia del enlace
+     * no produce cortes. Se devuelve 0 (el codec recibe silencio) mientras se llena. */
+    if (!bt_sonando) {
+        if (bt_uart_audio_disponible() < BT_PREBUFFER && !bt_uart_audio_fin())
+            return 0;
+        bt_sonando = 1;
     }
 
     while (remuestreo_necesita(&rs)) {
-        uint8_t b;
-        if (!bt_uart_leer_muestra(&b)) {
+        int16_t m;
+        if (!bt_uart_leer_muestra(&m)) {
             if (bt_uart_audio_fin()) {
-                bt_peticion_activa = 0;
                 bt_uart_limpiar_fin();
                 estado = PLAYER_DETENIDO;
                 abierta = 0;
                 bt_uart_enviar_estado((uint8_t)estado, (uint8_t)cancion,
                                       (uint16_t)segundos);
+            } else {
+                bt_sonando = 0;         /* buffer vacio: volver a llenar en vez de tartamudear */
             }
             return 0;
         }
-        int16_t m = (int16_t)(((int32_t)b - 128) * 256);
         remuestreo_entrada(&rs, m, m);
     }
     remuestreo_salida(&rs, izq, der);
@@ -262,6 +290,11 @@ void player_fuente_bt(int activo)
         if (modo_bt) {
             bt_uart_procesar();
             bt_aplicar_metadatos();
+            uint32_t reloj = audio_al_codec();
+            if ((reloj - bt_diag_ultimo) >= AUDIO_FS) {
+                bt_diag_ultimo = reloj;
+                bt_uart_enviar_diag();
+            }
         }
         return;
     }
@@ -279,11 +312,13 @@ void player_fuente_bt(int activo)
         bt_uart_vaciar_audio();
         bt_uart_limpiar_meta();
         limpiar_wav();
-        bt_peticion_activa = 0;
         remuestreo_iniciar(&rs, 8000u);
+        bt_diag_ultimo = audio_al_codec();
         ++cambios;
         bt_uart_enviar_cmd('I');
-        bt_uart_enviar_estado((uint8_t)estado, (uint8_t)cancion, 0u);
+        bt_uart_enviar_version();
+        /* SW9 basta para dejar el receptor PCM listo; metadata y botones son opcionales. */
+        bt_asegurar_stream();
     } else {
         bt_uart_enviar_cmd('O');
         int n = fat_contar_wav();
@@ -295,10 +330,22 @@ void player_fuente_bt(int activo)
 
 void player_eventos(uint32_t eventos)
 {
+    if ((eventos & BT_EVENTO_STREAM) && modo_bt) {
+        /* Mientras estaba detenido, main mantiene llena la cola con silencio. El stream debe
+         * comenzar con PCM nuevo, no esperar a que se reproduzca ese silencio acumulado. */
+        audio_vaciar();
+        estado = PLAYER_REPRODUCIENDO;
+        ++cambios;
+        bt_asegurar_stream();
+    }
     if (eventos & BT_EVENTO_SYNC) {
         bt_uart_enviar_cmd(modo_bt ? 'I' : 'O');
-        bt_uart_enviar_estado((uint8_t)estado, (uint8_t)cancion,
-                              (uint16_t)segundos);
+        bt_uart_enviar_version();
+        if (modo_bt)
+            bt_asegurar_stream();
+        else
+            bt_uart_enviar_estado((uint8_t)estado, (uint8_t)cancion,
+                                  (uint16_t)segundos);
     }
     if (eventos & KEY_PLAY_PAUSA) {
         estado = (estado == PLAYER_REPRODUCIENDO) ? PLAYER_PAUSADO : PLAYER_REPRODUCIENDO;
