@@ -3,24 +3,30 @@
 Complementa la simulación de `tests/hw/` (que se corre antes de integrar): esta prueba verifica los
 dos módulos ya dentro del sistema, accedidos por el ARM a través del puente lightweight.
 
-`dsp_filter` se prueba **bit a bit** con los vectores de 44,1 kHz de la Fase 2
+`dsp_filter` (versión `0x03`, 8 etapas) se prueba **bit a bit** con los vectores de 44,1 kHz
 (`vectores_dsp.h`, generado por `dsp/model/generate_c_header.py`) y con el mismo driver
 (`Reproductor/sw/drivers/dsp.c`) y la misma tabla de coeficientes
 (`Reproductor/sw/reproductor/coeficientes_dsp.h`) que usa el reproductor:
 
 | # | Prueba | Qué revisa |
 |---|---|---|
-| 1 | INFO | ID `0xD5F1` y versión `0x02` |
+| 1 | INFO | `0xD5F10328`: ID `0xD5F1`, versión `0x03` y 40 coeficientes |
 | 2–4 | Pasa-altos, pasa-banda, ecualizador | Carga la fila de `coeficientes_dsp`, `EN = 1`, 3700 muestras por el canal 0: cada salida igual a `expected.hex` y `SATURO` igual al del modelo |
 | 5 | Bypass | Coeficientes del ecualizador cargados y `EN = 0`: las 3700 salidas iguales a la entrada (bypass sin distorsión) |
 | 6 | Dos canales | Ecualizador con las muestras intercaladas por los canales 0 y 1: los dos dan `expected.hex` (los estados no se mezclan) |
+| 7 | 5 bandas | Los 40 coeficientes de `eq5_todas` (etapas 0-2 identidad y las 5 bandas en las 3-7): 3700 muestras iguales al modelo, `SATURO` incluido |
+| 8 | Ecualizador + 5 bandas | `equalizer_eq5`: las 8 etapas activas, el peor caso de saturación |
+
+Del ecualizador de 5 bandas solo van esos dos casos porque el programa corre en los 64 KB de la
+OCRAM: cada caso agrega unos 7,4 KB. Los 10 casos completos se verifican en simulación
+([`tests/hw/README.md`](../hw/README.md)).
 
 En cada muestra también se revisa que `STATUS.LISTO` haya subido: el driver devuelve la muestra
 sin cambios si el hardware no responde, y en el bypass eso parecería correcto.
 
 | Qué se ve | Qué se espera |
 |---|---|
-| Consola JTAG UART | Una línea por prueba con `OK`, `dsp_filter: 6/6 pruebas OK` y `hex_ctrl STATUS = 0x4E58....  (ID correcto)` |
+| Consola JTAG UART | Una línea por prueba con `OK`, `dsp_filter: 8/8 pruebas OK` y `hex_ctrl STATUS = 0x4E58....  (ID correcto)` |
 | HEX3–HEX0 | Cronómetro `00 00`, `00 01`, … avanzando 1 por segundo (la base de tiempo es el codec a 44.1 kHz) |
 | HEX5–HEX4 | El valor de SW[6:0] en decimal (00–99; arriba de 99 se queda en 99) |
 | LEDR | Copia de los switches |
@@ -34,6 +40,7 @@ arm-none-eabi-gcc -mcpu=cortex-a9 -marm -O1 -g -nostdlib -ffreestanding -Wall -W
     -I../../Reproductor/sw/include -I../../Reproductor/sw/drivers -I../../Reproductor/sw/reproductor \
     -T ../inc0-hps/ocram.ld ../inc0-hps/start.S main.c ../../Reproductor/sw/drivers/dsp.c \
     -o hex-dsp.elf
+arm-none-eabi-size hex-dsp.elf      # text + data + bss debe quedar por debajo de 65536 (OCRAM)
 
 # Terminal 1: gdb-server
 ../../scripts/hps/gdb-server.sh

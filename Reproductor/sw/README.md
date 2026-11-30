@@ -43,7 +43,7 @@ sw/
 | `adc` | LTC2308, conversión continua | Listo |
 | `audio` | Audio Core por interrupción (GIC ID 72) con cola de 4096 muestras estéreo (unos 93 ms, `AUDIO_COLA`); si la cola se vacía manda silencio | Listo |
 | `hex` | `hex_ctrl_0` | Listo |
-| `dsp` | `dsp_filter_0`: habilitar, cargar los 15 coeficientes Q3.15, procesar una muestra de un canal, leer SATURO | Listo |
+| `dsp` | `dsp_filter_0` (versión `0x03`, 8 etapas): habilitar, cargar los 40 coeficientes Q3.15, procesar una muestra de un canal, leer SATURO | Listo |
 | `vga` | `vga_texto_0`: celdas de 80x30 con copia en memoria (solo escribe lo que cambia), texto UTF-8/Latin-1 | Listo |
 | `sdmmc` | Controlador SD/MMC del HPS: inicialización (CMD0/8, ACMD41, CMD2/3/7, ACMD6) y lectura de sectores por sondeo; bus de 4 bits con respaldo a 1 bit | Listo (solo lectura) |
 
@@ -52,10 +52,10 @@ sw/
 | Módulo | Función | Estado |
 |---|---|---|
 | `player` | Estados (detenido, reproduciendo, pausado), controles (`KEY0`: play/pausa, `KEY1`: stop, `KEY2`: anterior, `KEY3`: siguiente), abre el WAV de la canción actual y entrega sus muestras remuestreadas a 44.1 kHz (`player_muestra`), tiempo transcurrido y avance automático al terminar | Listo |
-| `filtros` | Selección con `SW[1:0]` (`00`: bypass, `01`: pasa-altos 800 Hz, `10`: pasa-banda 300-3000 Hz, `11`: ecualizador 3 bandas): al cambiar carga los 15 coeficientes del filtro en `dsp_filter` (tabla `coeficientes_dsp.h`, generada desde el modelo) y procesa los dos canales; en bypass la muestra no pasa por el hardware. Mide el tiempo de cambio de filtro ([`docs/dsp/integracion-soc.md`](../../docs/dsp/integracion-soc.md)) | Listo |
+| `filtros` | Selección con `SW[1:0]` (`00`: bypass, `01`: pasa-altos 800 Hz, `10`: pasa-banda 300-3000 Hz, `11`: ecualizador 3 bandas) y ecualizador de 5 bandas con SW2 (encendido) y SW3-SW7 (bandas de 100 Hz a 10 kHz, −12 dB): al cambiar arma y carga los 40 coeficientes en `dsp_filter` (tablas de `coeficientes_dsp.h`, generadas desde el modelo) y procesa los dos canales; sin filtro ni bandas la muestra no pasa por el hardware. Mide el tiempo de cambio ([`docs/dsp/integracion-soc.md`](../../docs/dsp/integracion-soc.md)) | Listo |
 | `volumen` | Factor de ganancia a partir del ADC | Básico (lineal); pendiente curva logarítmica |
-| `ui` | HEX (MM:SS, canción), LEDs (filtro y estado), consola; llama a `pantalla` | Listo |
-| `pantalla` | VGA: título, artista, álbum, archivo y formato; canción N de M; estado; tiempo con barra; volumen; filtro activo; lista de canciones | Listo |
+| `ui` | HEX (MM:SS, canción), LEDs (filtro, bandas y estado), consola; llama a `pantalla` | Listo |
+| `pantalla` | VGA: título, artista, álbum, archivo y formato; canción N de M; estado; tiempo con barra; volumen; filtro activo y bandas del ecualizador de 5 bandas; lista de canciones | Listo |
 | `fat` | FAT32 de la SD: prefiere la partición etiquetada `MUSIC`, conserva tarjetas heredadas con una única FAT y lista los `.wav` de la raíz | Listo (solo raíz, nombres ASCII) |
 | `wav` | Cabecera WAV (PCM 16 bits, mono/estéreo) y metadatos `LIST/INFO` (título, artista, álbum) antes o después de `data` | Listo |
 | `remuestreo` | Cualquier frecuencia de 4 a 48 kHz → 44.1 kHz, interpolación lineal | Listo |
@@ -73,6 +73,7 @@ Sirve como prueba de humo de toda la base:
 | KEY2 / KEY3 | Canción anterior / siguiente (de la SD o tonos de prueba), número en HEX5–4; la consola muestra título, artista, álbum y duración |
 | SW[1:0] | Filtro: 0 bypass, 1 pasa-altos, 2 pasa-banda, 3 ecualizador (los tres en `dsp_filter`); se ve en LEDR[1:0] y en el VGA. La consola imprime una línea por cambio con el tiempo medido (95,8 ms con un switch a la vez; requisito < 100 ms) |
 | Potenciómetro | Volumen |
+| SW2, SW3–SW7 | Ecualizador de 5 bandas: SW2 lo enciende y SW3–SW7 encienden las bandas de 100 Hz, 400 Hz, 1,5 kHz, 4 kHz y 10 kHz (−12 dB cada una); se ve en LEDR2 (alguna banda activa), LEDR7–LEDR3 y en el VGA, y la consola imprime las bandas y el tiempo de cada cambio |
 | LEDR8 / LEDR9 | Reproduciendo / pausado |
 
 Cada cambio se informa en la consola.

@@ -21,6 +21,9 @@ Todo el código está en `dsp/model/` y las pruebas en `dsp/tests/`.
 - **Los tres filtros usan un mismo núcleo biquad** (filtro IIR de segundo
   orden). Cada filtro es una cascada de 3 biquads que solo cambia en sus
   coeficientes, que se cargan por registro.
+- **Ecualizador de 5 bandas (Fase 8):** después del filtro elegido con
+  SW[1:0] van 5 biquads peaking más, uno por banda, que se encienden con
+  SW3–SW7 (sección 10). El hardware procesa entonces 8 biquads en cascada.
 
 Se descartaron el pasa-bajos (el enunciado lo plantea como FIR), el notch
 (en música casi no se percibe) y la reverberación (necesita líneas de retardo
@@ -244,7 +247,69 @@ exactamente 0 y el filtro elimine por completo la componente continua.
 
 ---
 
-## 10. Cómo reproducir los resultados
+## 10. Ecualizador de 5 bandas
+
+Es un ecualizador aparte del de 3 bandas: va **después** del filtro elegido
+con SW[1:0], así que los dos pueden estar activos a la vez y sus efectos se
+suman. Sus parámetros también están en `dsp/model/filter_config.py` (`EQ5`).
+
+| Banda | Switch | Frecuencia | Tipo | Encendida | Apagada |
+|---:|---|---:|---|---|---|
+| 0 | SW3 | 100 Hz | peaking, Q = 1 | −12 dB | etapa identidad |
+| 1 | SW4 | 400 Hz | peaking, Q = 1 | −12 dB | etapa identidad |
+| 2 | SW5 | 1,5 kHz | peaking, Q = 1 | −12 dB | etapa identidad |
+| 3 | SW6 | 4 kHz | peaking, Q = 1 | −12 dB | etapa identidad |
+| 4 | SW7 | 10 kHz | peaking, Q = 1 | −12 dB | etapa identidad |
+
+SW2 enciende o apaga el ecualizador completo: apagado, sus 5 etapas son
+identidad aunque haya bandas encendidas.
+
+- **Solo atenúa.** Una banda encendida baja su campana y deja igual lo que
+  está lejos; ninguna sube el volumen, así que no hace falta pre-ganancia.
+- **Una banda apagada es la etapa identidad** (`b0 = 1`, el resto 0) y no un
+  peaking de 0 dB: el peaking de 0 dB deja la señal igual solo en teoría,
+  porque sus polos y ceros se cancelan, y en punto fijo esa cancelación no es
+  exacta.
+- **Q = 1 en las 5 bandas.** Las bandas están separadas unas 2 octavas. Con
+  Q = 1 una banda sola apenas toca a sus vecinas (la de 400 Hz baja 1 dB en
+  100 Hz y en 1,5 kHz) y, con todas encendidas, la atenuación entre bandas
+  queda cerca de −12 dB. Con Q = 0,7 las campanas se enciman (hasta −18 dB);
+  con Q = 1,4 quedan huecos de solo −5 dB entre bandas.
+- **Solo a 44,1 kHz**, la frecuencia del codec. A 8 y 16 kHz la banda de
+  10 kHz quedaría por encima de Nyquist (4 y 8 kHz); el modelo lo rechaza
+  con un error si se pide alguna banda encendida a esas frecuencias.
+- **Estabilidad:** radios de 0,9859 (100 Hz), 0,9447, 0,8067, 0,5479 y
+  0,0808 (10 kHz). La banda de 100 Hz es la etapa más cercana al límite de
+  todo el diseño.
+
+![Ecualizador de 5 bandas a 44,1 kHz](img/ecualizador_5_bandas_44100.png)
+
+*Izquierda: cada banda sola (punteadas) y las 5 juntas (negra): las campanas
+vecinas se suman y cada frecuencia central queda entre −13 y −16 dB.
+Derecha: cada modo de SW[1:0] seguido de las 5 bandas.*
+
+| Banda | b0 | b1 | b2 | a1 | a2 |
+|---:|---:|---:|---:|---:|---:|
+| 100 Hz | +0.989506 | -1.971772 | +0.982466 | -1.971772 | +0.971972 |
+| 400 Hz | +0.959737 | -1.889389 | +0.932725 | -1.889389 | +0.892462 |
+| 1500 Hz | +0.869230 | -1.613172 | +0.781496 | -1.613172 | +0.650726 |
+| 4000 Hz | +0.737976 | -1.094673 | +0.562184 | -1.094673 | +0.300160 |
+| 10000 Hz | +0.628042 | -0.146470 | +0.378495 | -0.146470 | +0.006537 |
+
+*Coeficientes a 44,1 kHz (`python dsp/model/filter_config.py`). En el
+peaking `a1 = b1`.*
+
+**Cadena del hardware.** `build_chain(fs, filtro, bandas)` arma las 8 etapas
+que se cargan en `dsp_filter`: las 3 del filtro de SW[1:0] (3 identidades si
+SW[1:0] = 0) y las 5 del ecualizador de 5 bandas.
+
+Las pruebas están en `dsp/tests/test_eq5.py`: −12 dB en cada banda, casi
+0 dB a tres octavas, que nunca refuerce, estabilidad, bandas apagadas como
+identidad, rechazo de 8 y 16 kHz y la estructura de 8 etapas.
+
+---
+
+## 11. Cómo reproducir los resultados
 
 ```bash
 source scripts/dsp/setup-env.sh
@@ -272,8 +337,8 @@ cp dsp/output/plots/*.png docs/dsp/img/
 | Archivo | Contenido |
 |---|---|
 | `dsp/model/biquad_design.py` | fórmulas del Audio EQ Cookbook |
-| `dsp/model/filter_config.py` | parámetros de los filtros y construcción de las etapas |
-| `dsp/model/plot_response.py` | gráficas de respuesta en frecuencia y de polos y ceros |
+| `dsp/model/filter_config.py` | parámetros de los filtros y del ecualizador de 5 bandas; construcción de las 8 etapas |
+| `dsp/model/plot_response.py` | gráficas de respuesta en frecuencia (incluido el ecualizador de 5 bandas) y de polos y ceros |
 | `dsp/model/filter_wav.py` | aplicación de los filtros a archivos WAV |
 | `dsp/model/fir_vs_iir.py` | comparación FIR contra IIR |
 | `dsp/model/export_coefficients.py` | tabla de coeficientes y análisis de formato Q |

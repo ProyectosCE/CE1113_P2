@@ -14,12 +14,12 @@
         "6",
         "7",
         "…",
-        "17",
-        "18",
-        "19",
-        "20",
-        "21",
-        "22"
+        "47",
+        "48",
+        "49",
+        "50",
+        "51",
+        "52"
       ]
     },
     {
@@ -84,7 +84,7 @@
         "data": [
           "0",
           "1",
-          "2"
+          "7"
         ]
       },
       {
@@ -126,7 +126,7 @@
     "text": "Procesamiento de una muestra con el filtro activo (EN = 1)"
   },
   "foot": {
-    "text": "Los ciclos 8 a 16 (resto de la etapa 1 y etapa 2) se omiten: repiten MAC × 5 y CIERRE"
+    "text": "Los ciclos 8 a 46 (resto de la etapa 1 y etapas 2 a 7) se omiten: repiten MAC × 5 y CIERRE"
   },
   "config": {
     "hscale": 1

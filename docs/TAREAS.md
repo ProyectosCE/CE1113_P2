@@ -89,17 +89,20 @@ issue de GitHub por paquete (o por viñeta grande) y una rama `feature/...` por 
 `tests/hw/cocotb/`, `Reproductor/sw/reproductor/filtros.c`
 
 Los tres filtros van en `dsp_filter` (hardware propio); ninguno en software. Todos usan el mismo
-núcleo: una cascada de 3 biquads (IIR de segundo orden) que solo cambia en los coeficientes.
-SW[1:0]: 0 = bypass, 1 = pasa-altos, 2 = pasa-banda, 3 = ecualizador de 3 bandas.
+núcleo: una cascada de biquads (IIR de segundo orden) que solo cambia en los coeficientes; desde la
+Fase 8 son 8 etapas, para el ecualizador de 5 bandas que va después del filtro.
+SW[1:0]: 0 = bypass, 1 = pasa-altos, 2 = pasa-banda, 3 = ecualizador de 3 bandas. SW2: ecualizador
+de 5 bandas; SW3-SW7: sus bandas.
 
 - [x] Elegir y diseñar los filtros: pasa-altos IIR (800 Hz), pasa-banda (300–3000 Hz) y
       ecualizador de 3 bandas. Diseño en Python, comparación FIR contra IIR y modelo bit-exacto en
       punto fijo con vectores de prueba ([`dsp/README.md`](dsp/README.md)).
 - [x] **Filtro en hardware:** núcleo biquad en `dsp_filter.sv` (un solo archivo: MAC secuencial,
       estado separado por canal, redondeo y saturación como el modelo), `VERSION` `0x02`.
-      Sintetizado a 50 MHz con 7,3 ns de margen ([`dsp/sintesis-modulo.md`](dsp/sintesis-modulo.md)).
+      Sintetizado a 50 MHz con 7,3 ns de margen; con 8 etapas (`0x03`), 5,9 ns
+      ([`dsp/sintesis-modulo.md`](dsp/sintesis-modulo.md)).
 - [x] Testbench: la salida coincide con los vectores del modelo en Python (impulso, escalón,
-      senos, saturación, chirp, ruido) y con el modelo directamente (23 pruebas de cocotb). Casos y
+      senos, saturación, chirp, ruido) y con el modelo directamente (39 pruebas de cocotb). Casos y
       resultados en [`../tests/hw/README.md`](../tests/hw/README.md), antes de integrar.
 - [x] `filtros.c` y `dsp.c`: al cambiar SW[1:0], cargar los coeficientes del filtro elegido en
       `dsp_filter` y procesar los dos canales (bit CANAL de CTRL). Tabla generada desde el modelo
@@ -108,7 +111,10 @@ SW[1:0]: 0 = bypass, 1 = pasa-altos, 2 = pasa-banda, 3 = ecualizador de 3 bandas
 - [x] Medir que el cambio de filtro es < 100 ms y que el bypass no distorsiona: 95,8 ms medidos y,
       en bypass, salida igual a la entrada ([`dsp/integracion-soc.md`](dsp/integracion-soc.md)).
 - [ ] Extensión (crédito extra, confirmar con el profesor): ecualizador de 5 bandas con el mismo
-      núcleo biquad.
+      núcleo biquad. Hechos sin placa: diseño y modelo (bandas de 100 Hz a 10 kHz, −12 dB, margen
+      de 2 bits entre etapas), RTL de 8 etapas (versión `0x03`), verificación (39 pruebas de cocotb
+      y 16 casos en Questa), síntesis en las dos placas y firmware con SW2-SW7 (`filtros-pc`
+      22/22). Falta en la placa: `tests/hex-dsp/` (8 pruebas), escucha y tiempo de cambio.
 - **Terminado cuando:** con SW[1:0] se escuchan claramente los 4 modos y hay evidencia (gráficas
   de respuesta en frecuencia, capturas) para el README.
 
