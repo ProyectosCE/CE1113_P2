@@ -8,6 +8,7 @@
 #define GICD_ISACTIVER(n)       (HPS_GICD_BASE + 0x300u + 4u * (n))
 #define GICD_IPRIORITYR(id)     (HPS_GICD_BASE + 0x400u + (id))
 #define GICD_ITARGETSR(id)      (HPS_GICD_BASE + 0x800u + (id))
+#define GICD_ICFGR(n)           (HPS_GICD_BASE + 0xC00u + 4u * (n))
 #define GICC_CTLR               (HPS_GICC_BASE + 0x00u)
 #define GICC_PMR                (HPS_GICC_BASE + 0x04u)
 #define GICC_IAR                (HPS_GICC_BASE + 0x0Cu)
@@ -52,6 +53,15 @@ int gic_registrar(uint32_t id, gic_manejador_t manejador)
     if (id >= GIC_MAX_ID || manejador == 0)
         return -1;
     manejadores[id] = manejador;
+    /* Todos los perifericos FPGA actuales mantienen IRQ activa hasta atender su causa.
+     * Configurarlos explicitamente por nivel evita heredar un modo por flanco de U-Boot
+     * o de una ejecucion anterior cargada por JTAG (el GIC no se reinicia en ese caso). */
+    if (id >= 32u) {
+        uint32_t desplazamiento = (id % 16u) * 2u;
+        uint32_t cfg = REG32(GICD_ICFGR(id / 16u));
+        cfg &= ~(2u << desplazamiento);           /* bit 1 = 0: level-sensitive */
+        REG32(GICD_ICFGR(id / 16u)) = cfg;
+    }
     REG8(GICD_IPRIORITYR(id)) = 0xA0;
     REG8(GICD_ITARGETSR(id)) = 0x01;                     /* CPU0 */
     REG32(GICD_ISENABLER(id / 32u)) = 1u << (id % 32u);

@@ -1,14 +1,21 @@
 #include "player.h"
 #include "audio.h"
+#include "bt_uart.h"
 #include "fat.h"
 #include "hw.h"
 #include "keys.h"
 #include "remuestreo.h"
 #include "tono.h"
 
+
 static player_estado_t estado;
 static uint32_t cancion, total, muestras, segundos, cambios;
-static int usa_sd, abierta, error_apertura;
+static uint32_t total_fallback;
+static int usa_sd, modo_bt, abierta, error_apertura;
+static uint32_t bt_umbral_arranque; /* 0 = sonando; >0 = esperando ese nivel */
+
+#define BT_PREBUFFER_INI   3072u    /* arranque inicial (~384 ms) */
+#define BT_PREBUFFER_REC    384u    /* recuperacion tras underrun (~48 ms) */
 
 static fat_archivo_t archivo;
 static wav_info_t wav;
@@ -22,6 +29,79 @@ static uint32_t bloque_len, bloque_pos, restantes;
 static uint32_t errores_lectura;
 static int ultimo_error_lectura, primer_bloque;
 static uint8_t primeros[16];
+static uint32_t bt_diag_ultimo;
+
+static void limpiar_wav(void)
+{
+    wav.frecuencia = 0;
+    wav.canales = 0;
+    wav.bits = 0;
+    wav.inicio_datos = 0;
+    wav.bytes_datos = 0;
+    wav.duracion_s = 0;
+    wav.titulo[0] = '\0';
+    wav.artista[0] = '\0';
+    wav.album[0] = '\0';
+}
+
+static void copiar_texto(char *dst, uint32_t max, const char *src)
+{
+    uint32_t i = 0;
+    while (src[i] && i + 1u < max) {
+        dst[i] = src[i];
+        ++i;
+    }
+    dst[i] = '\0';
+}
+
+static void bt_aplicar_metadatos(void)
+{
+    if (!bt_uart_hay_meta())
+        return;
+    bt_uart_limpiar_meta();
+
+    cancion = bt_uart_meta_cancion();
+    total = bt_uart_meta_total();
+    muestras = 0;
+    segundos = 0;
+
+    uint32_t nueva_fs = bt_uart_meta_frecuencia();
+    if (wav.frecuencia != nueva_fs) {
+        wav.frecuencia = nueva_fs;
+        remuestreo_iniciar(&rs, wav.frecuencia);
+    }
+    wav.canales = 1;
+    wav.bits = 8;
+    wav.inicio_datos = 0;
+    wav.duracion_s = bt_uart_meta_duracion();
+    wav.bytes_datos = wav.duracion_s * wav.frecuencia;
+    copiar_texto(wav.titulo, sizeof wav.titulo, bt_uart_meta_titulo());
+    copiar_texto(wav.artista, sizeof wav.artista, bt_uart_meta_artista());
+    copiar_texto(wav.album, sizeof wav.album, bt_uart_meta_album());
+
+    abierta = 1;
+    bt_uart_limpiar_fin();
+    ++cambios;
+}
+
+static void bt_asegurar_stream(void)
+{
+    if (!modo_bt || abierta)
+        return;
+
+    limpiar_wav();
+    wav.frecuencia = 8000u;
+    wav.canales = 1u;
+    wav.bits = 8u;
+    copiar_texto(wav.titulo, sizeof wav.titulo, "Streaming Bluetooth");
+    total = 1u;
+    cancion = 0u;
+    muestras = segundos = 0u;
+    remuestreo_iniciar(&rs, 8000u);
+    abierta = 1;
+    bt_umbral_arranque = BT_PREBUFFER_INI;
+    ++cambios;
+}
 
 /* ---------------- Apertura de canciones ---------------- */
 
@@ -30,6 +110,14 @@ static void abrir(uint32_t indice)
     abierta = 0;
     error_apertura = 0;
     bloque_len = bloque_pos = 0;
+
+    if (modo_bt) {
+        bt_uart_vaciar_audio();
+        bt_umbral_arranque = BT_PREBUFFER_INI;
+        remuestreo_iniciar(&rs, 8000u);
+        return;
+    }
+
     if (!usa_sd) {
         tono_pista(indice);
         return;
@@ -117,8 +205,116 @@ static int muestra_sd(int16_t *izq, int16_t *der)
     return 1;
 }
 
+static int muestra_bt(int16_t *izq, int16_t *der)
+{
+    bt_aplicar_metadatos();
+
+    if (bt_umbral_arranque > 0u) {
+        if (bt_uart_audio_disponible() < bt_umbral_arranque && !bt_uart_audio_fin())
+            return 0;
+        bt_umbral_arranque = 0u;
+    }
+
+    while (remuestreo_necesita(&rs)) {
+        int16_t m;
+        if (!bt_uart_leer_muestra(&m)) {
+            if (bt_uart_audio_fin()) {
+                bt_uart_limpiar_fin();
+                estado = PLAYER_DETENIDO;
+                abierta = 0;
+                bt_umbral_arranque = BT_PREBUFFER_INI;
+            } else {
+                bt_umbral_arranque = BT_PREBUFFER_REC;
+            }
+            return 0;
+        }
+        remuestreo_entrada(&rs, m, m);
+    }
+    remuestreo_salida(&rs, izq, der);
+    return 1;
+}
+
+void player_fuente_bt(int activo)
+{
+    activo = activo ? 1 : 0;
+    if (activo == modo_bt) {
+        if (modo_bt) {
+            bt_uart_procesar();
+            bt_aplicar_metadatos();
+        }
+        return;
+    }
+
+    modo_bt = activo;
+    estado = PLAYER_DETENIDO;
+    audio_vaciar();
+
+    if (modo_bt) {
+        total = 1u;
+        cancion = 0;
+        muestras = 0;
+        segundos = 0;
+        abierta = 0;
+        bt_umbral_arranque = BT_PREBUFFER_INI;
+        bt_uart_vaciar_audio();
+        bt_uart_limpiar_meta();
+        limpiar_wav();
+        remuestreo_iniciar(&rs, 8000u);
+        ++cambios;
+        bt_asegurar_stream();
+    } else {
+        int n = fat_contar_wav();
+        usa_sd = n > 0;
+        total = usa_sd ? (uint32_t)n : total_fallback;
+        cambiar_cancion(0);
+    }
+}
+
+void player_eventos(uint32_t eventos)
+{
+    if (modo_bt) {
+        /* En modo BT solo el cliente Python controla el flujo; se ignoran los botones fisicos */
+        if (eventos & BT_EVENTO_STREAM) {
+            audio_vaciar();
+            estado = PLAYER_REPRODUCIENDO;
+            ++cambios;
+            bt_asegurar_stream();
+        }
+        return;
+    }
+
+    if (eventos & KEY_PLAY_PAUSA) {
+        estado = (estado == PLAYER_REPRODUCIENDO) ? PLAYER_PAUSADO : PLAYER_REPRODUCIENDO;
+        ++cambios;
+    }
+    if (eventos & KEY_STOP) {
+        estado = PLAYER_DETENIDO;
+        cambiar_cancion(cancion);
+    }
+    if (eventos & KEY_ANTERIOR) {
+        cambiar_cancion(cancion == 0 ? total - 1 : cancion - 1);
+    }
+    if (eventos & KEY_SIGUIENTE) {
+        cambiar_cancion((cancion + 1) % total);
+    }
+}
+
+void player_muestra_enviada(void)
+{
+    if (modo_bt)
+        return;
+
+    if (++muestras == AUDIO_FS) {
+        muestras = 0;
+        ++segundos;
+    }
+}
+
 int player_muestra(int16_t *izq, int16_t *der)
 {
+    if (modo_bt)
+        return muestra_bt(izq, der);
+
     if (!usa_sd) {
         if (!tono_terminado()) {
             *izq = *der = tono_siguiente();
@@ -144,43 +340,23 @@ void player_iniciar(uint32_t total_canciones)
 {
     int n = fat_contar_wav();
     usa_sd = n > 0;
-    total = usa_sd ? (uint32_t)n : (total_canciones ? total_canciones : 1u);
+    modo_bt = 0;
+    total_fallback = total_canciones ? total_canciones : 1u;
+    total = usa_sd ? (uint32_t)n : total_fallback;
     estado = PLAYER_DETENIDO;
     cambiar_cancion(0);
 }
 
-void player_eventos(uint32_t eventos)
-{
-    if (eventos & KEY_PLAY_PAUSA) {
-        estado = (estado == PLAYER_REPRODUCIENDO) ? PLAYER_PAUSADO : PLAYER_REPRODUCIENDO;
-        ++cambios;
-    }
-    if (eventos & KEY_STOP) {
-        estado = PLAYER_DETENIDO;
-        cambiar_cancion(cancion);               /* vuelve al inicio */
-    }
-    if (eventos & KEY_ANTERIOR)
-        cambiar_cancion(cancion == 0 ? total - 1 : cancion - 1);
-    if (eventos & KEY_SIGUIENTE)
-        cambiar_cancion((cancion + 1) % total);
-}
-
-void player_muestra_enviada(void)
-{
-    if (++muestras == AUDIO_FS) {
-        muestras = 0;
-        ++segundos;
-    }
-}
 
 player_estado_t player_estado(void)   { return estado; }
 uint32_t player_cancion(void)         { return cancion; }
 uint32_t player_total(void)           { return total; }
 uint32_t player_segundos(void)        { return segundos; }
 uint32_t player_cambios(void)         { return cambios; }
-int player_usa_sd(void)               { return usa_sd; }
+int player_usa_sd(void)               { return usa_sd || modo_bt; }
+int player_modo_bt(void)              { return modo_bt; }
 int player_error(void)                { return error_apertura; }
-const wav_info_t *player_wav(void)    { return (usa_sd && abierta) ? &wav : 0; }
+const wav_info_t *player_wav(void)    { return ((usa_sd || modo_bt) && abierta) ? &wav : 0; }
 
 uint32_t player_errores_lectura(void)     { return errores_lectura; }
 int player_ultimo_error_lectura(void)     { return ultimo_error_lectura; }
@@ -188,6 +364,8 @@ const uint8_t *player_primeros(void)      { return primeros; }
 
 const char *player_titulo(void)
 {
+    if (modo_bt)
+        return wav.titulo[0] ? wav.titulo : "Esperando Bluetooth (PC)...";
     if (!usa_sd)
         return tono_nombre();
     if (abierta && wav.titulo[0])

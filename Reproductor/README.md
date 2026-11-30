@@ -5,7 +5,8 @@ digitales (al menos uno en hardware propio), control por botones con interrupcio
 7 segmentos y metadatos por VGA.
 
 **Arquitectura:** el HPS (ARM Cortex-A9) corre en bare metal y es el único procesador. Los
-periféricos de la FPGA (audio, botones, switches, ADC, 7 segmentos, filtro DSP propio) cuelgan del
+periféricos de la FPGA (audio, botones, switches, ADC, 7 segmentos, filtro DSP propio y UART
+Bluetooth propio) cuelgan del
 puente lightweight HPS-to-FPGA (`0xFF20_0000`).
 
 > Estado de la base, módulos y pendientes: [`docs/README.md`](../docs/README.md).
@@ -22,7 +23,7 @@ puente lightweight HPS-to-FPGA (`0xFF20_0000`).
 | `seleccionar_placa.sh` | Elige la placa (DE1-SoC o DE10-Standard) para `make`; escribe `.board.mk` (no versionado) |
 | `timing.sdc` | Reloj de 50 MHz (`clk_clk`) |
 | `Makefile` | Hardware (`qsys-generate`, Quartus, programación) y software del ARM (`make sw`, `make load`) |
-| `ip/` | Componentes propios: `hex_ctrl`, `dsp_filter`, `vga_texto` |
+| `ip/` | Componentes propios: `hex_ctrl`, `dsp_filter`, `vga_texto`, `bt_uart` |
 | `sw/` | Software del ARM (bare metal) |
 
 ## Requisitos

@@ -11,7 +11,7 @@
 
 #include <stdint.h>
 
-#define AUDIO_COLA      4096u    /* muestras estereo en cola (~93 ms a 44.1 kHz); potencia de 2 */
+#define AUDIO_COLA      2048u    /* muestras estereo en cola (~46 ms a 44.1 kHz); potencia de 2 */
 
 /* Configura el Audio Core y registra su interrupcion (llamar despues de gic_iniciar). */
 void audio_iniciar(void);
