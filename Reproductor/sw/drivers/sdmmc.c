@@ -32,6 +32,7 @@
 #define SD_RESP3            SD(0x03C)
 #define SD_RINTSTS          SD(0x044)
 #define SD_STATUS           SD(0x048)
+/* No usar CDETECT (0x050): no es fiable en ambas placas. La presencia se valida con CMD0/ACMD41. */
 #define SD_VERID            SD(0x06C)
 #define SD_BMOD             SD(0x080)
 #define SD_DATA             SD(0x200)       /* FIFO de datos */
@@ -241,10 +242,15 @@ int sdmmc_iniciar(void)
     info.verid = 0;
     info.bus_4bits = 0;
 
-    /* Paso 1: controlador fuera de reset y con reloj */
+    /* Paso 1: tomar el controlador desde un estado conocido. U-Boot ya uso la tarjeta en el
+     * arranque autonomo, mientras que por JTAG puede venir directamente del BootROM. Afirmar y
+     * liberar el reset periferico hace equivalentes ambos caminos. */
     info.paso = 1;
-    REG32(HPS_RSTMGR_PERMODRST) &= ~RSTMGR_PERMODRST_SDMMC;
     REG32(CLKMGR_PERPLL_EN) |= CLKMGR_PERPLL_EN_SDMMC;
+    REG32(HPS_RSTMGR_PERMODRST) |= RSTMGR_PERMODRST_SDMMC;
+    retardo(1000);
+    REG32(HPS_RSTMGR_PERMODRST) &= ~RSTMGR_PERMODRST_SDMMC;
+    retardo(1000);
     info.verid = SD_VERID;
 
     /* Paso 2: reset interno de controlador, FIFO y DMA; sin interrupciones ni DMA interno */
@@ -260,10 +266,14 @@ int sdmmc_iniciar(void)
     SD_TMOUT = 0xFFFFFFFFu;     /* timeouts maximos de respuesta y de datos */
     SD_CTYPE = 0;               /* bus de 1 bit */
 
-    /* Paso 3: alimentacion de la tarjeta y reloj lento para la identificacion */
+    /* Paso 3: reiniciar tambien la tarjeta. CMD0 por si solo no garantiza limpiar todos los
+     * modos que pudo seleccionar U-Boot; el ciclo de PWREN permite reinicializarla igual que en
+     * el camino JTAG y no afecta a MUSIC porque el firmware es de solo lectura. */
     info.paso = 3;
+    SD_PWREN = 0;
+    retardo(1000000);
     SD_PWREN = 1;
-    retardo(100000);
+    retardo(1000000);
     if ((r = fijar_reloj(DIV_IDENTIFICACION)) != SDMMC_OK)
         return r;
 

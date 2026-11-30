@@ -4,7 +4,6 @@ set -euo pipefail
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 REPO_ROOT=$(cd -- "$SCRIPT_DIR/../.." && pwd)
 PROJECT_DIR="$REPO_ROOT/Reproductor"
-UBOOT_BUILD=${UBOOT_BUILD:-"${HOME}/build/uboot-de1soc"}
 
 readonly SECTOR_SIZE=512
 readonly ALIGN_SECTORS=2048
@@ -46,34 +45,41 @@ readonly IMG_TOTAL_BYTES=$((IMG_TOTAL_SECTORS * SECTOR_SIZE))
 usage() {
     cat <<EOF
 Uso simple (recomendado):
-  $0
+  $0 --board de1-soc
+  $0 --board de10-standard
 
 Genera por defecto:
-  $REPO_ROOT/build/sd-reproductor-hito8.img
+  $REPO_ROOT/build/sd-reproductor-<placa>.img
 
 Opciones avanzadas:
-  --uboot-sfp <archivo>  (por defecto: $UBOOT_BUILD/u-boot-with-spl.sfp)
-  --out <archivo.img>    (por defecto: $REPO_ROOT/build/sd-reproductor-hito8.img)
-  --rbf <archivo>        (por defecto: $PROJECT_DIR/output_de1/reproductor.rbf)
-  --bin <archivo>        (por defecto: $PROJECT_DIR/sw/build/reproductor.bin)
-  --boot-cmd <archivo>   (por defecto: $PROJECT_DIR/sw/arranque/boot.cmd)
-  --mkimage <programa>   (por defecto: $UBOOT_BUILD/tools/mkimage)
-  --uboot-commit <texto> Identidad para MANIFEST.TXT
-  --no-build             No ejecutar 'make artifacts BOARD=de1-soc'
+  --board <placa>         de1-soc o de10-standard (por defecto: BOARD o de1-soc)
+  --uboot-build <dir>     Build U-Boot específico de la placa
+  --uboot-sfp <archivo>   (por defecto: <uboot-build>/u-boot-with-spl.sfp)
+  --out <archivo.img>     (por defecto: build/sd-reproductor-<placa>.img)
+  --rbf <archivo>         (por defecto: output_de1/ o output_de10/reproductor.rbf)
+  --bin <archivo>         (por defecto: $PROJECT_DIR/sw/build/reproductor.bin)
+  --boot-cmd <archivo>    (por defecto: $PROJECT_DIR/sw/arranque/boot.cmd)
+  --mkimage <programa>    (por defecto: <uboot-build>/tools/mkimage)
+  --uboot-commit <texto>  Identidad para MANIFEST.TXT
+  --no-build              No ejecutar 'make artifacts BOARD=<placa>'
 EOF
 }
 
-UBOOT_SFP="$UBOOT_BUILD/u-boot-with-spl.sfp"
-OUT_IMG="$REPO_ROOT/build/sd-reproductor-hito8.img"
-RBF_FILE="$PROJECT_DIR/output_de1/reproductor.rbf"
-BIN_FILE="$PROJECT_DIR/sw/build/reproductor.bin"
-BOOT_CMD="$PROJECT_DIR/sw/arranque/boot.cmd"
-MKIMAGE_BIN="$UBOOT_BUILD/tools/mkimage"
+BOARD_NAME=${BOARD:-de1-soc}
+UBOOT_BUILD_ARG=${UBOOT_BUILD:-__DEFAULT__}
+UBOOT_SFP=__DEFAULT__
+OUT_IMG=__DEFAULT__
+RBF_FILE=__DEFAULT__
+BIN_FILE=__DEFAULT__
+BOOT_CMD=__DEFAULT__
+MKIMAGE_BIN=__DEFAULT__
 UBOOT_COMMIT="v2025.01 (6d41f0a39d6423c8e57e92ebbe9f8c0333a63f72)"
 BUILD_ARTIFACTS=1
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
+        --board)        BOARD_NAME="$2"; shift 2 ;;
+        --uboot-build)  UBOOT_BUILD_ARG="$2"; shift 2 ;;
         --uboot-sfp)    UBOOT_SFP="$2"; shift 2 ;;
         --out)          OUT_IMG="$2"; shift 2 ;;
         --rbf)          RBF_FILE="$2"; shift 2 ;;
@@ -87,9 +93,38 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
+case "$BOARD_NAME" in
+    de1|de1-soc|DE1-SoC)
+        BOARD_ID=de1-soc
+        BOARD_LABEL="DE1-SoC"
+        BOARD_DESCRIPTION="Terasic DE1-SoC (5CSEMA5F31C6)"
+        OUT_DIR=output_de1
+        UBOOT_BUILD_NAME=uboot-de1soc
+        ;;
+    de10|de10-standard|DE10-Standard)
+        BOARD_ID=de10-standard
+        BOARD_LABEL="DE10-Standard"
+        BOARD_DESCRIPTION="Terasic DE10-Standard (5CSXFC6D6F31C6)"
+        OUT_DIR=output_de10
+        UBOOT_BUILD_NAME=uboot-de10-standard
+        ;;
+    *)
+        echo "ERROR: placa no válida: $BOARD_NAME (use de1-soc o de10-standard)" >&2
+        exit 2
+        ;;
+esac
+
+[[ "$UBOOT_BUILD_ARG" != __DEFAULT__ ]] || UBOOT_BUILD_ARG="${HOME}/build/${UBOOT_BUILD_NAME}"
+[[ "$UBOOT_SFP" != __DEFAULT__ ]] || UBOOT_SFP="$UBOOT_BUILD_ARG/u-boot-with-spl.sfp"
+[[ "$OUT_IMG" != __DEFAULT__ ]] || OUT_IMG="$REPO_ROOT/build/sd-reproductor-${BOARD_ID}.img"
+[[ "$RBF_FILE" != __DEFAULT__ ]] || RBF_FILE="$PROJECT_DIR/$OUT_DIR/reproductor.rbf"
+[[ "$BIN_FILE" != __DEFAULT__ ]] || BIN_FILE="$PROJECT_DIR/sw/build/reproductor.bin"
+[[ "$BOOT_CMD" != __DEFAULT__ ]] || BOOT_CMD="$PROJECT_DIR/sw/arranque/boot.cmd"
+[[ "$MKIMAGE_BIN" != __DEFAULT__ ]] || MKIMAGE_BIN="$UBOOT_BUILD_ARG/tools/mkimage"
+
 if (( BUILD_ARTIFACTS )); then
-    echo "==> [0/6] Generando/verificando BIN y RBF de DE1-SoC..."
-    make -C "$PROJECT_DIR" --no-print-directory artifacts BOARD=de1-soc
+    echo "==> [0/6] Generando/verificando BIN y RBF de $BOARD_LABEL..."
+    make -C "$PROJECT_DIR" --no-print-directory artifacts BOARD="$BOARD_ID"
 fi
 
 case "$OUT_IMG" in
@@ -156,8 +191,8 @@ RBF_HEX="0"
 BIN_HEX="0"
 
 {
-    echo "PROYECTO=Reproductor Audio HPS/FPGA (DE1-SoC)"
-    echo "PLACA=Terasic DE1-SoC (5CSEMA5F31C6)"
+    echo "PROYECTO=Reproductor Audio HPS/FPGA ($BOARD_LABEL)"
+    echo "PLACA=$BOARD_DESCRIPTION"
     echo "UBOOT_VERSION=${UBOOT_COMMIT}"
     echo "LAYOUT_MBR_P3_LOADER=start=${LOADER_START_SEC},sectors=${LOADER_SECTORS},type=0xA2,size=${LOADER_SIZE_MIB}MiB"
     echo "LAYOUT_MBR_P1_SYSTEM=start=${SYSTEM_START_SEC},sectors=${SYSTEM_SECTORS},type=0x0C,size=${SYSTEM_SIZE_MIB}MiB,label=${SYSTEM_LABEL}"
@@ -187,7 +222,7 @@ BIN_HEX="0"
             -e "s/@BIN_EXPECTED_HEX@/${BIN_HEX}/g" \
             "$BOOT_CMD" > "$BOOT_CMD_RENDERED"
         BOOT_SCR="${TMP_DIR}/boot.scr"
-        "$MKIMAGE_BIN" -A arm -O linux -T script -C none -n "Reproductor DE1-SoC Boot" -d "$BOOT_CMD_RENDERED" "$BOOT_SCR" >/dev/null
+        "$MKIMAGE_BIN" -A arm -O linux -T script -C none -n "Reproductor $BOARD_LABEL Boot" -d "$BOOT_CMD_RENDERED" "$BOOT_SCR" >/dev/null
         SCR_BYTES=$(stat -c '%s' "$BOOT_SCR")
         SCR_SHA256=$(sha256sum "$BOOT_SCR" | awk '{print $1}')
         echo "BOOT_SCR_BYTES=${SCR_BYTES}"

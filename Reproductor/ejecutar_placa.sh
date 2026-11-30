@@ -98,16 +98,17 @@ if ! ss -ltn 2>/dev/null | grep -q ":$PORT "; then
 fi
 
 # 4. Cargar ELF en el Cortex-A9, habilitar puentes HPS<->FPGA y ejecutar
+# Se fija PC explicitamente para no depender de donde se detuvo BootROM/U-Boot/Linux al conectar.
 echo ">> Cargando y ejecutando $(basename "$ELF") en Cortex-A9 (core 0)..."
 "$GDB" -batch \
     -ex "set architecture armv7" \
     -ex "set remotetimeout 30" \
     -ex "target extended-remote :$PORT" \
-    -ex "monitor reset" \
     -ex "set *(unsigned int *)0xFFD05014 = *(unsigned int *)0xFFD05014 | 0x40" \
     -ex "set *(unsigned int *)0xFFD0501C = 0" \
     -ex "set *(unsigned int *)0xFF800000 = 0x18" \
     -ex "load" \
+    -ex "set \$pc = _start" \
     -ex "detach" \
     "$ELF"
 
