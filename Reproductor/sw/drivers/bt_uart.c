@@ -21,7 +21,7 @@
 #define RAW_TAM                 512u
 #define RAW_MASK                (RAW_TAM - 1u)
 
-#define AUDIO_BUF_TAM           1024u   /* potencia de 2; 128 ms @ 8 kHz, prebuffer usa 24 ms */
+#define AUDIO_BUF_TAM           8192u   /* potencia de 2; 1.024 s @ 8 kHz */
 #define AUDIO_BUF_MASK          (AUDIO_BUF_TAM - 1u)
 #define PAYLOAD_MAX             160u    /* >= metadatos (6 + 3*48 = 150) y bloque mu-law de 96 B */
 /* ===== CONTRATO DE TRAMAS PC -> PLACA (protocolo v11, UART propio a 115200) =====
@@ -190,7 +190,6 @@ static void aplicar_trama(void)
 {
     if (rx_tipo == BT_RX_META && rx_len >= 6u) {
         audio_fin = 0;
-        audio_head = audio_tail = 0;   /* cancion nueva: descartar lo viejo */
         meta_cancion = rx_payload[0];
         meta_total = rx_payload[1] ? rx_payload[1] : 1u;
         meta_duracion = (uint16_t)(rx_payload[2] | ((uint16_t)rx_payload[3] << 8));
@@ -221,8 +220,6 @@ static void aplicar_trama(void)
     } else if (rx_tipo == BT_RX_FIN) {
         audio_fin = 1;
     } else if (rx_tipo == BT_RX_ECO) {
-        /* Confirmar antes de silenciar las respuestas normales. */
-        bt_uart_enviar_cmd('K');
         eco_ultimo = audio_al_codec();
         eco_modo = 1;
     }

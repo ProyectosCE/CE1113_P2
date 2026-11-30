@@ -14,6 +14,7 @@
 #include "gic.h"
 #include "hex.h"
 #include "hps.h"
+#include "hw.h"
 #include "jtag_uart.h"
 #include "keys.h"
 #include "placa.h"
@@ -56,6 +57,8 @@ static void informar_fat(int resultado)
 
 int main(void)
 {
+    static uint32_t ult_diag;
+
     hps_iniciar();
     uart_puts("\r\n=== Reproductor " PLACA_NOMBRE " ===\r\n");
 
@@ -92,23 +95,31 @@ int main(void)
         bt_uart_modo_eco((int)((sw >> 8) & 1u));  /* SW8=1 y SW9=0: prueba física de eco */
         player_fuente_bt((int)((sw >> 9) & 1u));
         player_eventos(keys_eventos() | bt_uart_eventos());
+        if (player_modo_bt()) {
+            uint32_t t = audio_al_codec();
+            if ((t - ult_diag) >= AUDIO_FS) {      /* 1 s de reloj real del codec */
+                ult_diag = t;
+                bt_uart_enviar_diag();             /* ~50 B; cabe en el FIFO de TX sin bloquear */
+            }
+        }
         filtros_actualizar(sw);                 /* SW[1:0] filtro, SW2-SW7 ecualizador */
         volumen_desde_adc(adc_leer(0));
 
         /* Audio: llenar la cola del codec (la interrupcion la pasa al FIFO) */
+        /* Audio: llenar la cola del codec (la interrupcion la pasa al FIFO) */
         for (uint32_t libre = audio_espacio(); libre > 0; --libre) {
             int16_t izq = 0, der = 0;
-            /* Aunque el UART propio tiene 8 KiB en M10K, procesar con frecuencia reduce
-             * latencia y mantiene el anillo de tramas del ARM por debajo de su limite. */
-            if (player_modo_bt() && (libre & 7u) == 0u)
+            if (player_modo_bt() && (libre & 3u) == 0u)
                 bt_uart_procesar();
-            /* En modo BT el audio suena siempre: el estado/botones no deben bloquearlo */
-            if (player_estado() == PLAYER_REPRODUCIENDO || player_modo_bt()) {
+
+            if (player_modo_bt()) {
+                if (!player_muestra(&izq, &der))
+                    break;  /* esperar a que lleguen muestras BT sin llenar el FIFO de silencio */
+            } else if (player_estado() == PLAYER_REPRODUCIENDO) {
                 if (player_muestra(&izq, &der))
                     player_muestra_enviada();
-                else if (player_modo_bt())
-                    break;  /* esperar datos Bluetooth sin encolar silencio por adelantado */
             }
+
             izq = volumen_aplicar(filtros_procesar(izq, 0));
             der = volumen_aplicar(filtros_procesar(der, 1));
             audio_escribir(izq, der);

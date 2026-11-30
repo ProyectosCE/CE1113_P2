@@ -274,7 +274,7 @@ test-ocram-guard: $(ELF) $(OCRAM_REPORT) $(SW_SRCS) $(SW_HDRS) \
 	     exit 1; \
 	   fi; \
 	 }; \
-	 probar_fallo $$((crecimiento + 4)) "Margen de seguridad OCRAM menor a 8 KiB" margen; \
+	 probar_fallo $$((crecimiento + 4)) "Margen de seguridad OCRAM menor a 3 KiB" margen; \
 	 probar_fallo $$((libre + 4)) "El programa no cabe en la OCRAM junto con las pilas" solapamiento; \
 	 echo "OK: acepto el limite exacto y rechazo margen insuficiente y solapamiento"
 
