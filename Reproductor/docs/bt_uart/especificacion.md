@@ -46,7 +46,7 @@ blanqueado. El tipo `0x07` lleva una muestra G.711 mu-law por byte. Cada bloque 
 muestras (12 ms); la secuencia permite medir tramas perdidas y el doble sincronismo permite
 recuperarse después de un byte perdido.
 
-El firmware conserva mu-law comprimido en su anillo de 1024 bytes y decodifica a PCM16 al
+El firmware conserva mu-law comprimido en su anillo de 8192 bytes (~1 s) y decodifica a PCM16 al
 consumir. El remuestreador existente convierte 8 kHz a 44,1 kHz antes del DSP, ecualizador,
 volumen y codec. SW9 selecciona Bluetooth; botones y estado viajan en sentido inverso para que el
 cliente pause o reanude su productor temporizado.

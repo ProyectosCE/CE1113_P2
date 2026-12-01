@@ -73,9 +73,9 @@ sw/
 
 Con SW9 activo, la placa abre un receptor G.711 μ-law mono de 8 kHz/8 bits. El cliente envía
 bloques de 96 muestras cada 12 ms (unos 85 kbit/s incluyendo UART y protocolo), por debajo de
-los 115,2 kbit/s del HC-06. La FIFO de hardware absorbe hasta un segundo de ráfaga y el ARM
-mantiene 1024 muestras comprimidas; antes de sonar prellena 192 muestras y vuelve a prellenar
-si hay jitter. Play/Pause/Stop viajan como eventos independientes y el estado devuelto pausa o
+los 115,2 kbit/s del HC-06. La FIFO de hardware (8 KiB) absorbe hasta un segundo de ráfaga y el ARM
+guarda hasta 8192 muestras comprimidas (~1 s); antes de sonar prellena 3072 muestras (~384 ms) y,
+si la cola se vacía, vuelve a prellenar 384 (~48 ms). Play/Pause/Stop viajan como eventos independientes y el estado devuelto pausa o
 reanuda el productor del cliente.
 
 El periférico propio está en `0xFF206000`, usa `f2h_irq0[2]` (GIC 74) y expone divisor, umbral,
@@ -90,7 +90,7 @@ niveles y banderas de desborde. El HC-06 debe configurarse una vez a 115200 con
 | KEY0 | Play / pausa de la canción actual (o tono de prueba); el tiempo corre en HEX3–0 |
 | KEY1 | Stop: vuelve al inicio de la canción, silencio y tiempo a 00:00 |
 | KEY2 / KEY3 | Canción anterior / siguiente (de la SD o tonos de prueba), número en HEX5–4; la consola muestra título, artista, álbum y duración |
-| SW[1:0] | Filtro: 0 bypass, 1 pasa-altos, 2 pasa-banda, 3 ecualizador (los tres en `dsp_filter`); se ve en LEDR[1:0] y en el VGA. La consola imprime una línea por cambio con el tiempo medido (95,8 ms con un switch a la vez; requisito < 100 ms) |
+| SW[1:0] | Filtro: 0 bypass, 1 pasa-altos, 2 pasa-banda, 3 ecualizador (los tres en `dsp_filter`); se ve en LEDR[1:0] y en el VGA. La consola imprime una línea por cambio con el tiempo medido (requisito < 100 ms; peor caso calculado con la cola actual: ~49 ms) |
 | Potenciómetro | Volumen |
 | SW2, SW3–SW7 | Ecualizador de 5 bandas: SW2 lo enciende y SW3–SW7 encienden las bandas de 100 Hz, 400 Hz, 1,5 kHz, 4 kHz y 10 kHz (−12 dB cada una); se ve en LEDR2 (alguna banda activa), LEDR7–LEDR3 y en el VGA, y la consola imprime las bandas y el tiempo de cada cambio |
 | SW9 | Fuente Bluetooth (ver *Streaming Bluetooth*) |
@@ -156,7 +156,7 @@ El código y los datos crecen desde `0xFFFF0000`; las pilas IRQ (1 KB) y SVC (2 
 el extremo superior de los 64 KB de OCRAM. El linker aplica dos protecciones:
 
 1. nunca permite que la imagen y las pilas se solapen;
-2. exige conservar al menos 8 KB libres entre BSS y las pilas.
+2. exige conservar al menos 3 KiB libres entre BSS y las pilas (`MARGEN_OCRAM` en `ocram.ld`).
 
 El segundo límite avisa con anticipación cuándo revisar buffers o evaluar la migración a DDR3.
 Puede verificarse sin afectar el firmware normal con:
@@ -166,6 +166,6 @@ make test-ocram-guard
 ```
 
 La prueba calcula sus tamaños desde el ELF actual y comprueba tres fronteras: acepta exactamente
-8 KB libres, rechaza el siguiente crecimiento alineado y rechaza por separado un solapamiento
+3 KiB libres, rechaza el siguiente crecimiento alineado y rechaza por separado un solapamiento
 real con las pilas. Los buffers de lectura de SD y audio deben dimensionarse teniendo en cuenta
 el campo `crecimiento disponible` del reporte, no únicamente `arm-none-eabi-size`.

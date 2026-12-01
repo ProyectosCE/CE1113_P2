@@ -25,7 +25,7 @@ displays y VGA) se probó en las dos placas, y el arranque autónomo desde la SD
 | Audio (codec WM8731 a 44.1 kHz) | Funciona |
 | ADC (potenciómetro de volumen) | Funciona |
 | Controlador de 7 segmentos (hardware propio) | Funciona |
-| Filtro DSP (hardware propio) | Funciona: los tres filtros en el reproductor, probados en la placa con la versión `0x02` (cambio de filtro en 95,8 ms). Ahora es una cascada de 8 biquads (versión `0x03`) con el ecualizador de 5 bandas (SW2-SW7), verificada contra el modelo bit-exacto en simulación y sintetizada a 50 MHz en las dos placas con más de 5,6 ns de margen |
+| Filtro DSP (hardware propio) | Funciona: los tres filtros en el reproductor, probados en la placa con la versión `0x02` (cambio de filtro: 95,8 ms medidos con la cola de audio anterior, ~49 ms calculados con la actual). Ahora es una cascada de 8 biquads (versión `0x03`) con el ecualizador de 5 bandas (SW2-SW7), verificada contra el modelo bit-exacto en simulación y sintetizada a 50 MHz en las dos placas con más de 5,6 ns de margen |
 | Pantalla externa para metadatos (VGA) | Funciona: `vga_texto` (hardware propio), texto de 80×30 |
 | UART Bluetooth (hardware propio, extra) | `bt_uart`: streaming μ-law de 8 kHz desde la PC (`ClienteBT/`) con SW9 |
 | Software del reproductor (`Reproductor/sw/`) | Funciona: SD, WAV con metadatos, controles, filtros, volumen, displays, VGA y Bluetooth |
@@ -145,7 +145,8 @@ SW[9:0], leídos por sondeo en cada vuelta del lazo principal. SW[1:0] eligen el
 enciende el ecualizador de 5 bandas y SW3-SW7 eligen sus bandas (100 Hz, 400 Hz, 1,5 kHz, 4 kHz y
 10 kHz); SW9 cambia la fuente a Bluetooth y SW8 (con SW9 abajo) activa el eco del UART. El tiempo
 de cambio lo fija la cola de audio (las muestras ya filtradas que esperan al codec): 95,8 ms
-medidos en la placa, dentro del requisito de 100 ms
+medidos en la placa con la cola de 4096 muestras; con la cola actual de 2048, el peor caso es
+(2047 + 128) / 44 100 ≈ 49 ms. Los dos están dentro del requisito de 100 ms
 ([`dsp/integracion-soc.md`](dsp/integracion-soc.md)).
 
 ### 3.4 `keys` — PIO de entrada con interrupción, 4 bits
@@ -289,7 +290,7 @@ Resumen de los módulos y el requisito que cubre cada uno:
 | `sdmmc` + `fat` | Lectura de la microSD (controlador del HPS) y FAT32, partición `MUSIC` | SD mediante el HPS; ≥10 canciones | Listo (solo lectura, directorio raíz) |
 | `wav` | Formato (PCM 16 bits, mono/estéreo) y metadatos `LIST/INFO` | Formatos; metadatos | Listo |
 | `remuestreo` | 4 a 48 kHz → 44.1 kHz (interpolación lineal) | Formatos (codec fijo a 44.1 kHz) | Listo |
-| `filtros` + `dsp` | 4 posiciones con SW[1:0]: bypass, pasa-altos, pasa-banda y ecualizador, los tres en `dsp_filter`; ecualizador de 5 bandas con SW2-SW7 | Filtros; latencia < 100 ms | Listo: 95,8 ms medidos (filtros de SW[1:0]) |
+| `filtros` + `dsp` | 4 posiciones con SW[1:0]: bypass, pasa-altos, pasa-banda y ecualizador, los tres en `dsp_filter`; ecualizador de 5 bandas con SW2-SW7 | Filtros; latencia < 100 ms | Listo: < 100 ms (sección 3.3) |
 | `volumen` + `adc` | Ganancia desde el potenciómetro | Control de volumen | Básico (lineal) |
 | `audio` | Cola de 2048 muestras estéreo (~46 ms) hacia el FIFO del codec, por interrupción | Reproducción sin cortes | Listo |
 | `player` | Estados, botones, canción, tiempo, avance automático | Controles; reproducción continua; cambio < 2 s | Listo |
@@ -328,7 +329,7 @@ No se usa Linux en ningún momento: el ARM corre en bare metal y lee la microSD 
 | Tiempo MM:SS en 7 segmentos (hardware) | `hex_ctrl`, `hex.c` | Listo |
 | Metadatos, número de canción y filtro en pantalla | `vga_texto`, `pantalla.c` | Listo |
 | ≥3 filtros por switches, uno en HDL propio | `dsp_filter`, `filtros.c` | Listo: los tres en `dsp_filter`, verificados en simulación y en la placa |
-| Cambio de filtro < 100 ms; bypass sin distorsión | `filtros.c` | Listo: 95,8 ms medidos; en bypass la salida es igual a la entrada ([`dsp/integracion-soc.md`](dsp/integracion-soc.md)) |
+| Cambio de filtro < 100 ms; bypass sin distorsión | `filtros.c` | Listo: 95,8 ms medidos con la cola anterior, ~49 ms con la actual; en bypass la salida es igual a la entrada ([`dsp/integracion-soc.md`](dsp/integracion-soc.md)) |
 | Volumen con potenciómetro (ADC) | `adc.c`, `volumen.c` | Funciona (lineal); opcional: curva logarítmica y filtrar el ruido del ADC (±3 cuentas) |
 | Respuesta a botones < 200 ms; cambio de canción < 2 s | `player.c` | Funciona; **falta medir** |
 | Sistema funcionando en < 10 s tras el reset | Arranque desde la SD | Funciona en la DE1-SoC; **falta medir el tiempo** y volver a probar en la placa el layout actual de particiones ([`ARRANQUE_SD.md`](../Reproductor/ARRANQUE_SD.md)) |

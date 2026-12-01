@@ -57,7 +57,7 @@ ClienteBT/                 cliente Bluetooth en Python (PC)
 tests/                     pruebas: simulación (hw/) y pruebas en placa
 dsp/                       modelo del filtro DSP en Python (ver docs/dsp/README.md)
 scripts/                   scripts de Quartus, HPS (gdb-server, imagen SD), DSP y Nios V
-docs/                      arquitectura y estado, convenciones y documentación del DSP (dsp/)
+docs/                      documentos de diseño (diseno/), arquitectura y estado, convenciones y DSP (dsp/)
 ```
 
 ---
