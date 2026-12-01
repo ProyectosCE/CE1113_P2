@@ -1,6 +1,6 @@
 # Guía de colaboración
 
-Cómo trabajar en grupo sobre la base del reproductor sin romper lo que ya funciona.
+Cómo trabajar en grupo sobre el reproductor sin romper lo que ya funciona.
 
 - **Si es tu primera vez: [`docs/GUIA_INICIO.md`](docs/GUIA_INICIO.md)** (instalar, compilar y ver el reproductor funcionando)
 - Arquitectura, estado y descripción de cada módulo: [`docs/README.md`](docs/README.md)
@@ -46,21 +46,23 @@ periférico nuevo no responde o lee siempre 0 / 4095, casi seguro el nombre del 
 Reproductor/
 ├── reproductor.qsys       sistema de Platform Designer
 ├── pines_de1_soc.qsf      pines de la FPGA (DE1-SoC; pines_de10_standard.qsf para la DE10)
-├── ip/                    hardware propio (SystemVerilog + _hw.tcl): hex_ctrl, dsp_filter
+├── ip/                    hardware propio (SystemVerilog + _hw.tcl): hex_ctrl, dsp_filter,
+│                          vga_texto, bt_uart
 ├── sw/                    software del ARM (ver sw/README.md)
 │   ├── include/hw.h       TODAS las direcciones e IRQ
 │   ├── drivers/           un archivo por periférico
 │   └── reproductor/       lógica del reproductor
 └── Makefile
+ClienteBT/                 cliente Bluetooth en Python (PC)
 tests/                     pruebas: simulación (hw/) y pruebas en placa
 dsp/                       modelo del filtro DSP en Python (ver docs/dsp/README.md)
-scripts/                   scripts de Quartus, Nios V y HPS
-docs/                      estado, tareas, convenciones y documentación del DSP (dsp/)
+scripts/                   scripts de Quartus, HPS (gdb-server, imagen SD), DSP y Nios V
+docs/                      arquitectura y estado, convenciones y documentación del DSP (dsp/)
 ```
 
 ---
 
-## 3. Reglas para no romper la base
+## 3. Reglas para no romper lo que funciona
 
 ### Hardware
 

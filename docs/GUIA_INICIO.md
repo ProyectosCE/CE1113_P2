@@ -127,7 +127,7 @@ Si todo esto pasa, el entorno está listo.
 
 ## Paso 8 — Empezar a trabajar
 
-1. Leer [`CONTRIBUTING.md`](../CONTRIBUTING.md): reglas para no romper la base y flujo de Git.
+1. Leer [`CONTRIBUTING.md`](../CONTRIBUTING.md): reglas para no romper lo que funciona y flujo de Git.
 2. Elegir un pendiente de la sección 6 de [`docs/README.md`](README.md#6-qué-falta) y asignarse
    su issue.
 3. Crear la rama desde `develop` (por ejemplo `feature/volumen-log`) y trabajar.
