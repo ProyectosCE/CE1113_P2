@@ -9,7 +9,7 @@ periféricos de la FPGA (audio, botones, switches, ADC, 7 segmentos, filtro DSP 
 Bluetooth propio) cuelgan del
 puente lightweight HPS-to-FPGA (`0xFF20_0000`).
 
-> Arquitectura, estado de los módulos y pendientes: [`docs/README.md`](../docs/README.md).
+> Arquitectura, estado de los módulos y estado final: [`docs/README.md`](../docs/README.md).
 > Cadena de arranque autónomo desde SD: [`ARRANQUE_SD.md`](ARRANQUE_SD.md).
 >
 > Placa: **DE1-SoC rev. F/G** (ADC LTC2308, no AD7928 como dice el enunciado).
@@ -75,7 +75,7 @@ y en el VGA). `make run` y `make load` usan la misma placa que el resto de `make
 Los IP del University Program que tienen una placa elegida no cambian con `--part`, y sirven en las
 dos placas: el ADC (*DE1-SoC*, rev. F o posterior, LTC2308) y `av_config` (*DE10-Standard*,
 codec WM8731 en las dos) se probaron en las dos placas, incluida
-[`tests/inc2-audio/`](../tests/inc2-audio/README.md) en la DE1-SoC con esta configuración.
+[`tests/audio-tono/`](../tests/audio-tono/README.md) en la DE1-SoC con esta configuración.
 
 El 2026-11-28 se probaron en las dos placas el reproductor completo (SD FAT32 con WAV, audio,
 volumen, VGA, KEY y SW) y [`tests/io-adc/`](../tests/io-adc/README.md). Los filtros en el
@@ -221,7 +221,7 @@ reproductor (`sw/reproductor/pantalla.c`). Usa unos 10 bloques M10K (de 397).
 El codec WM8731 trabaja fijo a **44.1 kHz**: el Audio Clock genera `AUD_XCK` = 11.2896 MHz y el
 codec divide su reloj maestro entre 256. En `av_config` el *Sampling Rate* dice 48 kHz porque el IP
 no ofrece 44.1 kHz; con ese reloj el resultado es 44.1 kHz. Verificado con
-[`tests/inc2-audio/`](../tests/inc2-audio/README.md).
+[`tests/audio-tono/`](../tests/audio-tono/README.md).
 
 ## Limpiar
 

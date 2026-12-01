@@ -290,9 +290,9 @@ Detalle: [`docs/dsp/README.md`](docs/dsp/README.md).
 | Metadatos, canción N/M y filtro en pantalla externa | Cumple (VGA, `vga_texto`) |
 | ≥ 3 filtros por switches, uno en HDL propio | Los tres en HDL propio (`dsp_filter`) |
 | Cambio de filtro < 100 ms; bypass sin distorsión | Cumple |
-| Operativo en < 10 s sin PC | Arranque autónomo desde la SD sin PC *(anotar el tiempo medido)* |
+| Operativo en < 10 s sin PC | Cumple: arranque autónomo desde la SD sin PC en unos 4 s en promedio |
 | Créditos extra | Ecualizador de 5 bandas en hardware; audio por Bluetooth |
-| Recursos | Ver [`docs/diseno/recursos-potencia.md`](docs/diseno/recursos-potencia.md) |
+| Recursos (DE1-SoC) | 4 208 ALMs (13 %), 21 M10K (5 %), 1 bloque DSP; Fmax de 70,65 MHz a 50 MHz. Detalle en [`docs/diseno/recursos-potencia.md`](docs/diseno/recursos-potencia.md) |
 
 Lista de cumplimiento completa: [`docs/diseno/software.md`](docs/diseno/software.md#7-lista-de-cumplimiento).
 

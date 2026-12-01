@@ -203,7 +203,7 @@ Quartus.
 
 ```bash
 scripts/hps/gdb-server.sh                 # terminal 1: se queda esperando a gdb (Q para salir)
-gdb-multiarch -x cargar.gdb programa.elf  # terminal 2: ver tests/inc0-hps/cargar.gdb
+gdb-multiarch -x cargar.gdb programa.elf  # terminal 2: ver tests/hps-ocram/cargar.gdb
 ```
 
 - Sin SD, el BootROM deja activo un watchdog que reinicia el HPS a los pocos segundos: hay que
@@ -211,7 +211,7 @@ gdb-multiarch -x cargar.gdb programa.elf  # terminal 2: ver tests/inc0-hps/carga
 - No repita `target remote` en una sesion ya conectada: el gdb-server queda colgado. Si pasa,
   cierre gdb, `Q` en el gdb-server, vuelva a arrancarlo y reconecte.
 - Probado en la DE1-SoC: sin preloader, el depurador y el CPU acceden a los 64 KB de la OCRAM
-  (`0xFFFF0000`); ahi corre el programa. Prueba minima en `tests/inc0-hps/`.
+  (`0xFFFF0000`); ahi corre el programa. Prueba minima en `tests/hps-ocram/`.
 
 ### Descargar un ELF a mano
 

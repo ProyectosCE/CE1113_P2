@@ -4,7 +4,7 @@ Cómo trabajar en grupo sobre el reproductor sin romper lo que ya funciona.
 
 - **Si es tu primera vez: [`docs/GUIA_INICIO.md`](docs/GUIA_INICIO.md)** (instalar, compilar y ver el reproductor funcionando)
 - Arquitectura, estado y descripción de cada módulo: [`docs/README.md`](docs/README.md)
-- Lo que falta: sección 6 de [`docs/README.md`](docs/README.md#6-qué-falta)
+- Estado final y cumplimiento del enunciado: sección 6 de [`docs/README.md`](docs/README.md#6-estado-final)
 - Ramas: [`docs/development/branching-strategy.md`](docs/development/branching-strategy.md)
 - Commits: [`docs/development/commit-convention.md`](docs/development/commit-convention.md)
 
@@ -91,14 +91,13 @@ docs/                      documentos de diseño (diseno/), arquitectura y estad
 4. **Interrupciones:** los manejadores hacen lo mínimo (leer, limpiar, marcar un evento) y el
    trabajo pesado va en el lazo principal. Registrar manejadores con `gic_registrar()`.
 5. `make sw` debe compilar **sin warnings**.
-6. Los `TODO` del esqueleto marcan lo pendiente: al implementar uno, borrar el `TODO`.
 
 ---
 
 ## 4. Flujo de Git
 
-1. Tomar un pendiente de [`docs/README.md`](docs/README.md#6-qué-falta) y crear (o asignarse) su **issue**.
-2. Rama desde `develop`: `feature/lectura-sd`, `feature/filtro-fir-hw`, `fix/...`, `docs/...`, `test/...`
+1. Crear (o asignarse) el **issue** de la tarea.
+2. Rama desde `develop`: `feature/...`, `fix/...`, `task/...`, `docs/...`, `test/...`
 3. Commits pequeños y descriptivos con el formato `[TAG] Descripción` (ver la convención).
 4. Antes del PR: `git merge develop` en la rama, compilar (`make hw` si tocó hardware, `make sw`),
    simular si tocó `ip/`, probar en la placa.

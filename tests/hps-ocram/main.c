@@ -1,5 +1,5 @@
 /*
- * Incremento 0 - prueba del flujo compilar -> cargar por JTAG -> ejecutar en el ARM.
+ * Prueba del flujo compilar -> cargar por JTAG -> ejecutar en el ARM.
  *
  * Resultado (leerlo desde gdb tras detener el CPU con Ctrl+C):
  *   firma    == 0xC0FFEE00  -> el CPU lee y escribe bien los 40 KB de "relleno"

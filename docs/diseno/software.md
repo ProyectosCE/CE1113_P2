@@ -335,7 +335,7 @@ Detalle, decisiones y pruebas: [`Reproductor/ARRANQUE_SD.md`](../../Reproductor/
 | `sw/tests/fat_montar_host.c` | `fat.c`, `wav.c` y `remuestreo.c` contra una imagen FAT32 de prueba (nombre largo, archivo fragmentado, `LIST` antes y después de `data`, 8/16/44,1 kHz) | PC |
 | `sw/tests/test_mulaw.py` | Decodificación μ-law igual a la del cliente | PC |
 | `make sw` en el CI | Compila sin warnings y valida OCRAM y BIN | GitHub Actions |
-| [`tests/io-adc/`](../../tests/io-adc/README.md), [`tests/inc2-audio/`](../../tests/inc2-audio/README.md), [`tests/hex-dsp/`](../../tests/hex-dsp/README.md) | Drivers de botones, switches, ADC, audio, `hex_ctrl` y `dsp_filter` | Placa |
+| [`tests/io-adc/`](../../tests/io-adc/README.md), [`tests/audio-tono/`](../../tests/audio-tono/README.md), [`tests/hex-dsp/`](../../tests/hex-dsp/README.md) | Drivers de botones, switches, ADC, audio, `hex_ctrl` y `dsp_filter` | Placa |
 
 ---
 
@@ -360,6 +360,6 @@ Detalle, decisiones y pruebas: [`Reproductor/ARRANQUE_SD.md`](../../Reproductor/
 | RF-08 | Filtros por switches; bypass sin distorsión | `filtros.c` + `dsp_filter`; en bypass la salida es igual a la entrada | [`integracion-soc.md`](../dsp/integracion-soc.md) | Cumple |
 | RF-09 | Volumen por ADC | `volumen.c` (lineal) | Demostración | Cumple |
 | RF-10 | Latencias | Cambio de filtro: 95,8 ms medidos con la cola de 4096; con la cola actual de 2048, ~49 ms en el peor caso. Botones y cambio de canción: el lazo atiende los eventos en cada vuelta | [`integracion-soc.md`](../dsp/integracion-soc.md), [herramientas 3.4](herramientas.md#34-tiempo-de-cambio-de-filtro) | Cumple |
-| RF-11 | Arranque < 10 s; estabilidad | Arranque autónomo desde la SD; arranques en frío repetidos sin PC | [`ARRANQUE_SD.md`](../../Reproductor/ARRANQUE_SD.md) | Cumple *(anotar el tiempo medido)* |
+| RF-11 | Arranque < 10 s; estabilidad | Arranque autónomo desde la SD; arranques en frío repetidos sin PC | [`ARRANQUE_SD.md`](../../Reproductor/ARRANQUE_SD.md) | Cumple (unos 4 s en promedio) |
 | RX-01 | Ecualizador de 5 bandas | `filtros.c` carga las bandas en las etapas 3-7 de `dsp_filter` | `tests/filtros-pc/` (22/22), simulación | Extra |
 | RX-02 | Bluetooth | `bt_uart` + `bt_uart.c` + `ClienteBT/` | Demostración | Extra |

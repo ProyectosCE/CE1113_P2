@@ -1,7 +1,8 @@
 # Guía de inicio
 
-Para quien llega al proyecto: de clonar el repo a ver el reproductor funcionando en la placa, y
-qué hacer después. Toma unos 30–60 minutos (más la primera compilación del hardware, unos 10).
+Para quien quiere reproducir el sistema: de clonar el repo a ver el reproductor funcionando en la
+placa, cargado desde la PC o arrancando solo desde la microSD. Toma unos 30–60 minutos (más la
+primera compilación del hardware, unos 10).
 
 Sistema: Linux (probado en Ubuntu 24.04). Placa: DE1-SoC (rev. F/G) o DE10-Standard.
 
@@ -12,7 +13,6 @@ Sistema: Linux (probado en Ubuntu 24.04). Placa: DE1-SoC (rev. F/G) o DE10-Stand
 ```bash
 git clone https://github.com/ProyectosCE/CE1113_P2.git
 cd CE1113_P2
-git checkout develop
 ```
 
 | Ruta | Qué es |
@@ -25,7 +25,7 @@ git checkout develop
 | `docs/` | Arquitectura y estado, convenciones de Git, esta guía |
 | `ejemplo-blink/`, `ejemplo-niosv/` | Ejemplos de referencia (no son parte del reproductor) |
 
-Leer después de esta guía: [`docs/README.md`](README.md) (arquitectura, módulos y lo que falta).
+Leer después de esta guía: [`docs/README.md`](README.md) (arquitectura, módulos y estado final).
 
 ## Paso 2 — Instalar las herramientas
 
@@ -125,13 +125,40 @@ Conectar audífonos a **Line Out** (jack verde), con volumen bajo.
 
 Si todo esto pasa, el entorno está listo.
 
-## Paso 8 — Empezar a trabajar
+## Paso 8 — Reproducir el sistema completo
 
-1. Leer [`CONTRIBUTING.md`](../CONTRIBUTING.md): reglas para no romper lo que funciona y flujo de Git.
-2. Elegir un pendiente de la sección 6 de [`docs/README.md`](README.md#6-qué-falta) y asignarse
-   su issue.
-3. Crear la rama desde `develop` (por ejemplo `feature/volumen-log`) y trabajar.
-4. Si es de software, empezar por [`Reproductor/sw/README.md`](../Reproductor/sw/README.md).
+Con el entorno funcionando, estos pasos dejan el reproductor como se entregó: arrancando solo desde
+la microSD, sin la PC.
+
+1. **Preparar las canciones.** `.wav` de 16 bits a 8, 16 o 44,1 kHz, con los metadatos en el chunk
+   `LIST/INFO`. Desde un MP3, por ejemplo:
+   ```bash
+   ffmpeg -i original.mp3 -ar 44100 -ac 2 -c:a pcm_s16le \
+       -metadata title="..." -metadata artist="..." -metadata album="..." cancion01.wav
+   ```
+   Se necesitan al menos 10 (el reproductor lista hasta 32).
+2. **Grabar la microSD** desde `Reproductor/`:
+   ```bash
+   make sd BOARD=de1-soc        # o BOARD=de10-standard
+   ```
+   Compila el firmware y el RBF, arma U-Boot y graba la imagen con las particiones `LOADER`,
+   `SYSTEM` y `MUSIC`. Después se copian los `.wav` a la raíz de `MUSIC`. Detalle y opciones en
+   [`Reproductor/ARRANQUE_SD.md`](../Reproductor/ARRANQUE_SD.md).
+3. **Arrancar sin la PC.** Poner los MSEL de la placa como indica `ARRANQUE_SD.md`, meter la
+   microSD y encender: en unos 4 s el reproductor está listo y la VGA muestra la canción actual y la lista.
+4. **Verificar el funcionamiento** con la tabla del paso 7. La lista de cumplimiento de cada
+   requisito está en [`docs/diseno/software.md`](diseno/software.md#7-lista-de-cumplimiento).
+5. **Regenerar los resultados del diseño** (opcional):
+
+   | Resultado | Comando | Documento |
+   |---|---|---|
+   | Simulación del hardware propio | `tests/hw/sim.sh todos` | [`tests/hw/README.md`](../tests/hw/README.md) |
+   | Pruebas del modelo DSP | `source scripts/dsp/setup-env.sh && cd dsp && pytest` | [`docs/dsp/README.md`](dsp/README.md) |
+   | Recursos y timing | `make hw && make report` (en `Reproductor/`) | [`diseno/recursos-potencia.md`](diseno/recursos-potencia.md) |
+   | Potencia | `source scripts/general/env.sh && cd Reproductor/output_de1 && quartus_pow reproductor` | [`diseno/recursos-potencia.md`](diseno/recursos-potencia.md) |
+
+Para modificar el sistema: reglas y flujo de Git en [`CONTRIBUTING.md`](../CONTRIBUTING.md); el
+software empieza en [`Reproductor/sw/README.md`](../Reproductor/sw/README.md).
 
 ---
 

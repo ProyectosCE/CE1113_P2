@@ -61,7 +61,7 @@ sw/
 |---|---|---|
 | `player` | Estados (detenido, reproduciendo, pausado), controles (`KEY0`: play/pausa, `KEY1`: stop, `KEY2`: anterior, `KEY3`: siguiente), abre el WAV de la canción actual y entrega sus muestras remuestreadas a 44.1 kHz (`player_muestra`), tiempo transcurrido y avance automático al terminar | Listo |
 | `filtros` | Selección con `SW[1:0]` (`00`: bypass, `01`: pasa-altos 800 Hz, `10`: pasa-banda 300-3000 Hz, `11`: ecualizador 3 bandas) y ecualizador de 5 bandas con SW2 (encendido) y SW3-SW7 (bandas de 100 Hz a 10 kHz, −12 dB): al cambiar arma y carga los 40 coeficientes en `dsp_filter` (tablas de `coeficientes_dsp.h`, generadas desde el modelo) y procesa los dos canales; sin filtro ni bandas la muestra no pasa por el hardware. Mide el tiempo de cambio ([`docs/dsp/integracion-soc.md`](../../docs/dsp/integracion-soc.md)) | Listo |
-| `volumen` | Factor de ganancia a partir del ADC | Básico (lineal); pendiente curva logarítmica |
+| `volumen` | Factor de ganancia a partir del ADC | Listo (escala lineal) |
 | `ui` | HEX (MM:SS, canción), LEDs (filtro, bandas y estado), consola; llama a `pantalla` | Listo |
 | `pantalla` | VGA: título, artista, álbum, archivo y formato; canción N de M; estado; tiempo con barra; volumen; filtro activo y bandas del ecualizador de 5 bandas; lista de canciones | Listo |
 | `fat` | FAT32 de la SD: prefiere la partición etiquetada `MUSIC`, conserva tarjetas heredadas con una única FAT y lista los `.wav` de la raíz | Listo (solo raíz, nombres ASCII) |

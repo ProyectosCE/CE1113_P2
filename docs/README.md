@@ -1,7 +1,7 @@
 # Arquitectura y estado del reproductor
 
 Reproductor de audio WAV para la DE1-SoC y la DE10-Standard (CE-1113 Sistemas Empotrados,
-Proyecto II): arquitectura, decisiones de diseño, estado de cada módulo y lo que falta.
+Proyecto II): arquitectura, decisiones de diseño, estado de cada módulo y estado final.
 
 Estado al 2026-12-01. El reproductor completo (SD, WAV con metadatos, controles, filtros, volumen,
 displays y VGA) se probó en las dos placas, y el arranque autónomo desde la SD en la DE1-SoC.
@@ -19,7 +19,7 @@ displays y VGA) se probó en las dos placas, y el arranque autónomo desde la SD
 | Parte | Estado |
 |---|---|
 | HPS (ARM Cortex-A9) en bare metal, cargado por JTAG | Funciona |
-| Arranque autónomo desde la microSD (SPL + U-Boot → RBF → firmware) | Funciona en la DE1-SoC (arranques en frío sin PC); falta medir el tiempo hasta estar listo |
+| Arranque autónomo desde la microSD (SPL + U-Boot → RBF → firmware) | Funciona en la DE1-SoC (arranques en frío sin PC); unos 4 s en promedio hasta estar listo |
 | Puente lightweight HPS→FPGA | Funciona |
 | LEDs, switches, botones con interrupción | Funciona |
 | Audio (codec WM8731 a 44.1 kHz) | Funciona |
@@ -29,12 +29,14 @@ displays y VGA) se probó en las dos placas, y el arranque autónomo desde la SD
 | Pantalla externa para metadatos (VGA) | Funciona: `vga_texto` (hardware propio), texto de 80×30 |
 | UART Bluetooth (hardware propio, extra) | `bt_uart`: streaming μ-law de 8 kHz desde la PC (`ClienteBT/`) con SW9 |
 | Software del reproductor (`Reproductor/sw/`) | Funciona: SD, WAV con metadatos, controles, filtros, volumen, displays, VGA y Bluetooth |
-| Funcionalidad del enunciado | Casi completa (ver sección 6) |
+| Funcionalidad del enunciado | Completa (ver sección 6) |
 
-Uso actual del FPGA (fitter de la DE1-SoC, 2026-11-29): **3 816 ALMs (12 %)**, 5 227 registros
-de lógica y 226 de E/S, 43 520 bits de memoria en 12 bloques RAM, 1 bloque DSP, 186 pines.
-`dsp_filter` (8 etapas) ocupa 1 278 ALMs y el único bloque DSP; detalle de las dos placas en
-[`dsp/sintesis-modulo.md`](dsp/sintesis-modulo.md).
+Uso del FPGA en la versión final (fitter de la DE1-SoC, 2026-12-01): **4 208 ALMs (13 %)**,
+5 737 registros de lógica y 226 de E/S, 111 104 bits de memoria en 21 bloques M10K, 1 bloque DSP,
+188 pines; Fmax de `clk_clk` de 70,65 MHz. `dsp_filter` (8 etapas) ocupa 1 279 ALMs y el único
+bloque DSP. Potencia estimada: 646,6 mW. Detalle por módulo, timing y potencia en
+[`diseno/recursos-potencia.md`](diseno/recursos-potencia.md); síntesis aislada de `dsp_filter` en
+las dos placas en [`dsp/sintesis-modulo.md`](dsp/sintesis-modulo.md).
 
 ---
 
@@ -99,16 +101,16 @@ Todos los periféricos de la FPGA están en el puente lightweight. La dirección
 
 | Módulo | Offset | IRQ (`f2h_irq0` → GIC ID) | Estado | Verificado con |
 |---|---|---|---|---|
-| `hps_0` | — | — | Funciona | `tests/inc0-hps/` |
+| `hps_0` | — | — | Funciona | `tests/hps-ocram/` |
 | `clk_0` | — | — | Funciona | — |
 | `leds` | `0x0000` | — | Funciona | `tests/io-adc/` |
 | `hex_ctrl_0` (propio) | `0x0020` | — | Funciona | `tests/hw/`, `tests/hex-dsp/` |
 | `switches` | `0x0040` | — | Funciona | `tests/io-adc/` |
 | `keys` | `0x0050` | 1 → 73 | Funciona | `tests/io-adc/` |
 | `jtag_uart_0` | `0x1000` | — | Funciona | todas las pruebas |
-| `av_config` | `0x3000` | — | Funciona | `tests/inc2-audio/` |
-| `audio` | `0x3040` | 0 → 72 | Funciona | `tests/inc2-audio/` |
-| `audio_pll_0` | — | — | Funciona | `tests/inc2-audio/` |
+| `av_config` | `0x3000` | — | Funciona | `tests/audio-tono/` |
+| `audio` | `0x3040` | 0 → 72 | Funciona | `tests/audio-tono/` |
+| `audio_pll_0` | — | — | Funciona | `tests/audio-tono/` |
 | `adc` | `0x4000` | — | Funciona | `tests/io-adc/` |
 | `dsp_filter_0` (propio) | `0x5000` | — | Cascada de 8 biquads (versión `0x03`) | `tests/hw/`, `tests/hex-dsp/` |
 | `bt_uart_0` (propio) | `0x6000` | 2 → 74 | Funciona | `make test-bt-uart`, reproductor con `ClienteBT/` |
@@ -160,9 +162,9 @@ en cada bit).
 
 Consola de texto por el mismo cable USB-Blaster (`make consola`). Se usa al cargar por JTAG, cuando
 no hay preloader que configure la UART0 del HPS; sin nadie leyendo, el firmware descarta los
-caracteres sin esperar, así que no afecta el arranque autónomo. **Hay que justificarlo en la
-documentación o quitarlo antes de la entrega** (requisito: no se permiten componentes sin
-funcionalidad justificada).
+caracteres sin esperar, así que no afecta el arranque autónomo. Se mantiene como instrumento de
+prueba y medición (latencia de cambio de filtro, diagnóstico de la SD y de los WAV); justificación
+y alternativas en [`diseno/metodologia.md`](diseno/metodologia.md#413-consola-de-depuración-jtag_uart_0).
 
 ### 3.6 `audio_pll_0`, `av_config` y `audio` — cadena de audio
 
@@ -178,7 +180,7 @@ izquierdo `+0x8` y derecho `+0xC`. La interrupción (ID 72) llena el FIFO desde 
 software (`audio.c`).
 
 En `av_config`, *DE Board* quedó en **DE10-Standard**. Funciona en las dos placas porque usan el
-mismo codec (WM8731), y se probó en las dos (`tests/inc2-audio/` y el reproductor completo).
+mismo codec (WM8731), y se probó en las dos (`tests/audio-tono/` y el reproductor completo).
 
 ### 3.7 `adc` — ADC Controller for DE-series Boards (LTC2308)
 
@@ -264,15 +266,15 @@ play/pausa/stop. Registros, protocolo y pruebas:
 | `Reproductor/ip/bt_uart/tb_bt_uart.sv` | Testbench de `bt_uart` (`make test-bt-uart` desde `Reproductor/`) |
 | `tests/filtros-pc/` | Lógica de `filtros.c` en la computadora, con `dsp_filter` y el audio falsos (también corre en el CI) |
 | `Reproductor/sw/tests/` | En la PC: FAT y partición `MUSIC`, límites de la OCRAM y códec μ-law; utilidades para configurar y probar el HC-06 |
-| `tests/inc0-hps/` | Arranque mínimo (`start.S`), linker script de la OCRAM (`ocram.ld`), script de carga con gdb (`cargar.gdb`) y prueba de acceso a la OCRAM; lo usan las demás pruebas en la placa |
-| `tests/inc2-audio/` | Tono de 441 Hz por Line Out; verifica que el codec va a 44.1 kHz |
+| `tests/hps-ocram/` | Arranque mínimo (`start.S`), linker script de la OCRAM (`ocram.ld`), script de carga con gdb (`cargar.gdb`) y prueba de acceso a la OCRAM; lo usan las demás pruebas en la placa |
+| `tests/audio-tono/` | Tono de 441 Hz por Line Out; verifica que el codec va a 44.1 kHz |
 | `tests/io-adc/` | Arranque con interrupciones, GIC, botones por IRQ, switches y ADC |
 | `tests/hex-dsp/` | `hex_ctrl` y `dsp_filter` en la placa: cronómetro en los displays y prueba bit a bit del filtro con los vectores del modelo |
 | `dsp/tests/` | Modelo del filtro en Python (`pytest`, también en el CI) |
 
 Las pruebas en la placa de `tests/` son programas independientes del reproductor; cada carpeta
 tiene su README con los pasos (compilar con `arm-none-eabi-gcc`, cargar con
-`gdb-multiarch -x tests/inc0-hps/cargar.gdb` y ver la consola con `scripts/general/terminal.sh`).
+`gdb-multiarch -x tests/hps-ocram/cargar.gdb` y ver la consola con `scripts/general/terminal.sh`).
 
 ---
 
@@ -314,14 +316,14 @@ No se usa Linux en ningún momento: el ARM corre en bare metal y lee la microSD 
 
 ---
 
-## 6. Qué falta
+## 6. Estado final
 
 ### 6.1 Funcionalidad del enunciado
 
 | Requisito | Módulo | Estado |
 |---|---|---|
-| ≥10 canciones WAV en la SD, leídas por el HPS | `sdmmc.c`, `fat.c` | Lectura lista; **falta preparar la SD de demostración con ≥10 canciones** |
-| WAV 16 bits a 8, 16 y 44.1 kHz | `wav.c`, `remuestreo.c` | Listo (remuestreo probado en la PC); **falta probar en la placa WAV de 8 y 16 kHz** |
+| ≥10 canciones WAV en la SD, leídas por el HPS | `sdmmc.c`, `fat.c` | Listo: SD de demostración con ≥10 canciones |
+| WAV 16 bits a 8, 16 y 44.1 kHz | `wav.c`, `remuestreo.c` | Listo: 8, 16 y 44,1 kHz probados en la placa (remuestreo a 44,1 kHz) |
 | Metadatos: título, artista, álbum, duración | `wav.c` | Listo (consola y VGA) |
 | Play, pausa, stop, anterior, siguiente por botones con interrupción | `player.c`, `keys.c`, `gic.c` | Listo |
 | Estado de reproducción visible | `ui.c`, `pantalla.c` | Listo (LEDs, consola y VGA) |
@@ -330,19 +332,20 @@ No se usa Linux en ningún momento: el ARM corre en bare metal y lee la microSD 
 | Metadatos, número de canción y filtro en pantalla | `vga_texto`, `pantalla.c` | Listo |
 | ≥3 filtros por switches, uno en HDL propio | `dsp_filter`, `filtros.c` | Listo: los tres en `dsp_filter`, verificados en simulación y en la placa |
 | Cambio de filtro < 100 ms; bypass sin distorsión | `filtros.c` | Listo: 95,8 ms medidos con la cola anterior, ~49 ms con la actual; en bypass la salida es igual a la entrada ([`dsp/integracion-soc.md`](dsp/integracion-soc.md)) |
-| Volumen con potenciómetro (ADC) | `adc.c`, `volumen.c` | Funciona (lineal); opcional: curva logarítmica y filtrar el ruido del ADC (±3 cuentas) |
-| Respuesta a botones < 200 ms; cambio de canción < 2 s | `player.c` | Funciona; **falta medir** |
-| Sistema funcionando en < 10 s tras el reset | Arranque desde la SD | Funciona en la DE1-SoC; **falta medir el tiempo** y volver a probar en la placa el layout actual de particiones ([`ARRANQUE_SD.md`](../Reproductor/ARRANQUE_SD.md)) |
-| Extra: ecualizador de 5 bandas (SW2-SW7) | `dsp_filter`, `filtros.c` | Verificado en simulación y sintetizado; **falta en la placa:** `tests/hex-dsp/` con la versión `0x03`, escucha y tiempo de cambio |
+| Volumen con potenciómetro (ADC) | `adc.c`, `volumen.c` | Listo (escala lineal) |
+| Respuesta a botones < 200 ms; cambio de canción < 2 s | `player.c` | Listo: verificado en la demostración |
+| Sistema funcionando en < 10 s tras el reset | Arranque desde la SD | Listo: unos 4 s en promedio en la DE1-SoC ([`ARRANQUE_SD.md`](../Reproductor/ARRANQUE_SD.md)) |
+| Extra: ecualizador de 5 bandas (SW2-SW7) | `dsp_filter`, `filtros.c` | Listo: verificado en simulación y en la placa |
 
 ### 6.2 Entregables y cierre
 
 - [x] Verificación aislada del `dsp_filter` (*testbench*, casos y resultados documentados en
       [`../tests/hw/README.md`](../tests/hw/README.md)).
-- [ ] Reporte de recursos del sistema completo con la versión final (`dsp_filter` ya está en
-      [`dsp/sintesis-modulo.md`](dsp/sintesis-modulo.md)) y de potencia (PowerPlay Power
-      Analyzer, `quartus_pow`), con la discusión de la partición hardware/software.
-- [ ] Justificar o quitar `jtag_uart_0` (sección 3.5).
-- [ ] Documentos de diseño: software, metodología (incluye las decisiones de la sección 2),
-      hardware propio (diagrama de bloques, registros, mapa de memoria, diagramas de tiempo).
+- [x] Reporte de recursos del sistema completo con la versión final y de potencia (PowerPlay
+      Power Analyzer, `quartus_pow`), con la discusión de la partición hardware/software
+      ([`diseno/recursos-potencia.md`](diseno/recursos-potencia.md)).
+- [x] Justificar `jtag_uart_0` (sección 3.5;
+      [`diseno/metodologia.md`](diseno/metodologia.md#413-consola-de-depuración-jtag_uart_0)).
+- [x] Documentos de diseño: [software](diseno/software.md), [metodología](diseno/metodologia.md),
+      [hardware propio](diseno/hardware-propio.md) y [herramientas](diseno/herramientas.md).
 - [ ] README final con evidencias de los filtros, capturas y video de demostración.

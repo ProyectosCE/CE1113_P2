@@ -1,4 +1,4 @@
-/* Incremento 0 - todo en la OCRAM del HPS (64 KB en 0xFFFF0000). */
+/* Todo en la OCRAM del HPS (64 KB en 0xFFFF0000). */
 MEMORY
 {
     OCRAM (rwx) : ORIGIN = 0xFFFF0000, LENGTH = 64K

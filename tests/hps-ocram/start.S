@@ -1,5 +1,5 @@
 /*
- * Incremento 0 - arranque minimo del Cortex-A9 (core 0) corriendo en la OCRAM.
+ * Arranque minimo del Cortex-A9 (core 0) corriendo en la OCRAM.
  * Se carga por JTAG con gdb; "load" deja el PC en _start.
  */
     .section .vectors, "ax"

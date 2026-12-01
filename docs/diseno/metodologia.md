@@ -88,8 +88,8 @@ Pruebas mínimas hechas durante la investigación, todas en `tests/`:
 
 | Prueba | Pregunta que respondió |
 |---|---|
-| `tests/inc0-hps/` | ¿Se puede cargar y correr código en la OCRAM por JTAG sin preloader? Sí, los 64 KB |
-| `tests/inc2-audio/` | ¿Con qué reloj queda el codec en 44,1 kHz exactos? 11,2896 MHz y *Sampling Rate* de 48 kHz en `av_config` (~60 s medidos para 60 s de audio) |
+| `tests/hps-ocram/` | ¿Se puede cargar y correr código en la OCRAM por JTAG sin preloader? Sí, los 64 KB |
+| `tests/audio-tono/` | ¿Con qué reloj queda el codec en 44,1 kHz exactos? 11,2896 MHz y *Sampling Rate* de 48 kHz en `av_config` (~60 s medidos para 60 s de audio) |
 | `tests/io-adc/` | ¿Llegan las interrupciones de los botones al GIC y lee bien el ADC rev. F+? Sí, en las dos placas |
 | `tests/hex-dsp/` | ¿El hardware propio da exactamente la salida del modelo dentro del sistema? Sí, bit a bit |
 
@@ -211,7 +211,7 @@ Detalle: [especificación del módulo](../dsp/especificacion-modulo.md#2-decisio
 
 | Alternativa | Evaluación |
 |---|---|
-| ✔ Controlador VGA de texto propio (`vga_texto`): 80 × 30 caracteres, fuente en ROM, 16 colores | El software escribe solo celdas (2 bytes por carácter); unos 10 bloques M10K; sin framebuffer ni DMA |
+| ✔ Controlador VGA de texto propio (`vga_texto`): 80 × 30 caracteres, fuente en ROM, 16 colores | El software escribe solo celdas (2 bytes por carácter); 8 bloques M10K; sin framebuffer ni DMA |
 | IP de video del University Program (pixel buffer + character buffer) | Más componentes y memoria para el framebuffer; el texto se dibuja igual en software |
 | LCD o TFT externa | La placa no trae; hardware adicional |
 
@@ -231,6 +231,32 @@ Detalle: [especificación del módulo](../dsp/especificacion-modulo.md#2-decisio
 |---|---|---|
 | Ecualizador de 5 bandas | 5 biquads *peaking* más en `dsp_filter` (etapas 3-7), con SW2-SW7 | Reutiliza el núcleo; sin multiplicadores nuevos |
 | Audio por Bluetooth | UART propio (`bt_uart`) con FIFO RX de 8 KiB + HC-06; audio G.711 μ-law de 8 kHz | El enlace de 115,2 kbit/s no alcanza para PCM de 16 bits; μ-law de 8 bits a 8 kHz usa unos 85 kbit/s con el protocolo. La FIFO grande absorbe las ráfagas del enlace sin que el ARM tenga que atender cada byte |
+
+### 4.13 Consola de depuración (`jtag_uart_0`)
+
+El enunciado no admite componentes sin una función justificada. La JTAG UART no implementa una
+función del reproductor: es el instrumento de prueba y medición del sistema durante el desarrollo
+y la verificación, y se dejó en el diseño final por tres razones.
+
+1. **Mide requisitos.** Por la consola el firmware reporta el tiempo de cada cambio de filtro
+   (muestras en cola y vuelta del lazo, convertidas a milisegundos y marcadas `< 100 ms` o
+   `>= 100 ms`). De ahí salen los 95,8 ms y ~49 ms de la latencia de filtro (RF-10).
+2. **Diagnostica la SD y los archivos.** Al arrancar imprime el estado de cada periférico, el
+   resultado de la inicialización de la SD y de FAT32 con su código de error, la lista de
+   canciones encontradas y, por cada canción, los metadatos, la frecuencia, la duración y dónde
+   empiezan los datos. Es la evidencia de RS-01 y RS-03 en la lista de cumplimiento del
+   [documento de software](software.md#7-lista-de-cumplimiento).
+3. **No estorba en la operación normal.** El driver no bloquea: si nadie tiene la consola
+   abierta, la primera espera agotada lo pasa a modo "sin consola" y desde ahí descarta los
+   caracteres sin esperar. El arranque autónomo desde la SD y la reproducción no dependen de
+   ella.
+
+| Alternativa | Costo | Evaluación |
+|---|---|---|
+| ✔ JTAG UART (IP de Platform Designer) | 57,6 ALMs (1,4 % del sistema), 2 M10K, 0,61 mW estimados | Usa el mismo cable USB-Blaster con el que se programa la FPGA y se carga el programa por JTAG; funciona sin preloader |
+| UART0 del HPS | 0 en la FPGA | Necesita que el preloader configure sus pines y su reloj, que no corre al cargar por JTAG; requiere un segundo cable USB-serie |
+| Sin consola (solo LEDs y VGA) | 0 | Se pierden la medición de latencias y el diagnóstico de la SD; la VGA depende de que el resto del sistema ya funcione |
+| Quitarla solo en la versión final | 57,6 ALMs menos | Una versión de entrega distinta de la verificada, sin forma de volver a medir en la placa |
 
 ---
 
@@ -272,6 +298,7 @@ flowchart LR
 | Audio al codec | HW (IP) + SW (cola) | Obligatorio por la FPGA; la cola en software amortigua la SD |
 | Volumen, tiempo, control de reproducción | SW | Baratos en el ARM; no justifican hardware |
 | Bluetooth | HW propio (UART) + SW (protocolo) | El hardware absorbe las ráfagas; el protocolo es lógica |
+| Consola de depuración | HW (IP JTAG UART) + SW (mensajes) | Medición de latencias y diagnóstico; no bloquea sin consola ([4.13](#413-consola-de-depuración-jtag_uart_0)) |
 
 El efecto de esta partición en los recursos se analiza en
 [`recursos-potencia.md`](recursos-potencia.md).
