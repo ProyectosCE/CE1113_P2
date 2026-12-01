@@ -9,7 +9,7 @@ periféricos de la FPGA (audio, botones, switches, ADC, 7 segmentos, filtro DSP 
 Bluetooth propio) cuelgan del
 puente lightweight HPS-to-FPGA (`0xFF20_0000`).
 
-> Estado de la base, módulos y pendientes: [`docs/README.md`](../docs/README.md).
+> Arquitectura, estado de los módulos y pendientes: [`docs/README.md`](../docs/README.md).
 > Cadena de arranque autónomo desde SD: [`ARRANQUE_SD.md`](ARRANQUE_SD.md).
 >
 > Placa: **DE1-SoC rev. F/G** (ADC LTC2308, no AD7928 como dice el enunciado).
@@ -21,9 +21,12 @@ puente lightweight HPS-to-FPGA (`0xFF20_0000`).
 | `reproductor.qsys` | Sistema de Platform Designer (top-level `reproductor`) |
 | `pines_de1_soc.qsf`, `pines_de10_standard.qsf` | Asignación de pines de la FPGA en cada placa (los del HPS son dedicados) |
 | `seleccionar_placa.sh` | Elige la placa (DE1-SoC o DE10-Standard) para `make`; escribe `.board.mk` (no versionado) |
+| `ejecutar_placa.sh` | Lo usan `make run` y `make load`: programa la FPGA, carga el firmware por JTAG y lo ejecuta |
+| `ARRANQUE_SD.md` | Cadena de arranque autónomo desde la microSD (SPL, U-Boot, RBF y firmware) |
 | `timing.sdc` | Reloj de 50 MHz (`clk_clk`) |
 | `Makefile` | Hardware (`qsys-generate`, Quartus, programación) y software del ARM (`make sw`, `make load`) |
-| `ip/` | Componentes propios: `hex_ctrl`, `dsp_filter`, `vga_texto`, `bt_uart` |
+| `ip/` | Componentes propios: `hex_ctrl`, `dsp_filter`, `vga_texto`, `bt_uart`; `presets/` tiene el preset del HPS de la DE1-SoC |
+| `docs/bt_uart/` | Especificación del UART Bluetooth y su protocolo |
 | `sw/` | Software del ARM (bare metal) |
 
 ## Requisitos
@@ -146,7 +149,7 @@ SoC oficiales de Terasic para Cyclone V. En Cyclone V se usa `quartus_cpf -c` **
 esa opción corresponde a otras familias y provoca el error de HPS IOCSR. Los RBF son archivos raw
 para `fpga load`/FPGA Manager y no se deben intercambiar entre DE1 y DE10.
 
-La prueba física del Hito 6 confirmó el formato de la DE1 usada. Con MSEL `01010`, un RBF sin
+La prueba física en la DE1-SoC confirmó el formato. Con MSEL `01010`, un RBF sin
 compresión de `7 007 184 bytes` dejó `FPGAMGR_STAT=0x52` (`MODE=2`) y `fpga load` terminó con
 `Error -6`. El RBF comprimido de `2 117 068 bytes` cargó correctamente: `FPGAMGR_STAT=0x54`
 (`MODE=4`, usuario), y los registros del puente LW en `0xFF200000` y `0xFF200040` respondieron.
@@ -164,7 +167,7 @@ make load        # programa FPGA, carga el firmware por JTAG y ejecuta
 ```
 
 `make run` y `make load` programan la FPGA y cargan el firmware; son equivalentes para la
-ejecucion normal por JTAG. `make consola` solo funciona con
+ejecución normal por JTAG. `make consola` solo funciona con
 la FPGA programada porque la JTAG UART es un periférico de ella. El flujo
 autónomo desde SD no necesita JTAG: U-Boot programa el RBF y lanza
 `reproductor.bin` automáticamente.
@@ -196,7 +199,13 @@ set *(unsigned int*)0xFF200000 = 0x3FF    # enciende LEDR[9:0]
 | `audio` | `0xFF20_3040` | 0 -> 72 |
 | `adc` | `0xFF20_4000` | — |
 | `dsp_filter` (propio) | `0xFF20_5000` | — |
+| `bt_uart` (propio) | `0xFF20_6000` | 2 -> 74 |
 | `vga_texto` (propio, 16 KB) | `0xFF20_8000` | — |
+
+`bt_uart` sale por los GPIO (DE1-SoC: RXD en `PIN_AC18`, TXD en `PIN_Y17`; DE10-Standard: `PIN_W15`
+y `PIN_AK2`, en los `.qsf` de pines). Registros y protocolo:
+[`docs/bt_uart/especificacion.md`](docs/bt_uart/especificacion.md). Simulación: `make test-bt-uart`
+(Questa, testbench `ip/bt_uart/tb_bt_uart.sv`, y prueba del códec μ-law en Python).
 
 ## VGA
 
@@ -204,8 +213,8 @@ set *(unsigned int*)0xFF200000 = 0x3FF    # enciende LEDR[9:0]
 pixel de 25 MHz (`clk` de 50 MHz / 2) y muestra **80 x 30 caracteres** de 8x16 con 16 colores. El
 software solo escribe celdas (carácter + colores); la fuente está en una ROM del FPGA
 (`vga_fuente.sv`, generada con `gen_fuente.py`) e incluye las letras del español y símbolos de
-reproductor. Registros en el encabezado de `vga_texto.sv`; prueba en
-[`tests/hw/tb_vga_texto.sv`](../tests/hw/README.md). Usa unos 10 bloques M10K (de 397).
+reproductor. Registros en el encabezado de `vga_texto.sv`; se probó en la placa con el
+reproductor (`sw/reproductor/pantalla.c`). Usa unos 10 bloques M10K (de 397).
 
 ## Audio
 
@@ -217,5 +226,9 @@ no ofrece 44.1 kHz; con ese reloj el resultado es 44.1 kHz. Verificado con
 ## Limpiar
 
 ```bash
-make clean     # borra output/, reproductor/ y reproductor.sopcinfo
+make clean       # placa activa: output_de1/ (u output_de10/), reproductor_de1/, sw/build/ y reproductor.sopcinfo
+make clean-all   # lo mismo para las dos placas
+make clean-sw    # solo sw/build/
 ```
+
+`make help` resume los targets principales.

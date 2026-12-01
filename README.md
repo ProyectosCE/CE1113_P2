@@ -35,16 +35,20 @@ Reproductor de audio WAV sobre la tarjeta **DE1-SoC** (Cyclone V SoC):
   lógica de reproducción, selección de filtros e interfaz de usuario.
 - **FPGA (Platform Designer):** salida de audio por el codec WM8731, botones con interrupción,
   switches, ADC para el volumen, y hardware propio: controlador de displays de 7 segmentos
-  (`hex_ctrl`) y filtro de audio (`dsp_filter`), que implementa los tres filtros.
+  (`hex_ctrl`), filtro de audio (`dsp_filter`, los tres filtros y un ecualizador de 5 bandas),
+  pantalla VGA de texto (`vga_texto`) y UART para el módulo Bluetooth HC-06 (`bt_uart`).
+
+Compila para la DE1-SoC y también para la DE10-Standard (mismo diseño, pines por placa).
 
 Arquitectura, decisiones de diseño y estado de cada módulo: [`docs/README.md`](docs/README.md).
 
 ### Estado
 
-La **base** del proyecto está lista y probada en la placa: todo el hardware integrado y compilando,
-y el esqueleto de software corriendo en el ARM (botones, tiempo en los displays, audio de prueba,
-selección de filtro y volumen). Falta implementar la funcionalidad del enunciado: lectura de la SD,
-WAV y metadatos, filtros, pantalla externa y arranque desde la SD ([`docs/TAREAS.md`](docs/TAREAS.md)).
+El reproductor funciona en las dos placas: canciones WAV desde la microSD con metadatos, controles
+por botones con interrupción, tiempo en los 7 segmentos, información en VGA, filtros en hardware
+seleccionados por switches, volumen por potenciómetro, arranque autónomo desde la SD (sin PC) y
+streaming por Bluetooth con SW9. Lo pendiente está en la sección 6 de
+[`docs/README.md`](docs/README.md#6-qué-falta).
 
 ---
 
@@ -52,40 +56,46 @@ WAV y metadatos, filtros, pantalla externa y arranque desde la SD ([`docs/TAREAS
 
 | Para... | Ver |
 |---|---|
-| Empezar: instalar, compilar y correr la base | [`docs/GUIA_INICIO.md`](docs/GUIA_INICIO.md) |
+| Empezar: instalar, compilar y correr el reproductor | [`docs/GUIA_INICIO.md`](docs/GUIA_INICIO.md) |
 | Arquitectura, módulos y estado | [`docs/README.md`](docs/README.md) |
-| Lo que falta y reparto de tareas | [`docs/TAREAS.md`](docs/TAREAS.md) |
 | Reglas de colaboración y flujo de Git | [`CONTRIBUTING.md`](CONTRIBUTING.md) |
 | Compilar el hardware, mapa de memoria | [`Reproductor/README.md`](Reproductor/README.md) |
+| Arranque autónomo desde la microSD | [`Reproductor/ARRANQUE_SD.md`](Reproductor/ARRANQUE_SD.md) |
 | Software del ARM | [`Reproductor/sw/README.md`](Reproductor/sw/README.md) |
 | Filtro DSP: diseño, modelo en Python y vectores de prueba | [`docs/dsp/README.md`](docs/dsp/README.md) |
-| Scripts de línea de comandos (Quartus, USB-Blaster) | [`scripts/README.md`](scripts/README.md) |
+| UART Bluetooth (`bt_uart`) y protocolo | [`Reproductor/docs/bt_uart/especificacion.md`](Reproductor/docs/bt_uart/especificacion.md) |
+| Scripts de línea de comandos (Quartus, USB-Blaster, SD) | [`scripts/README.md`](scripts/README.md) |
 
 ### Estructura del repositorio
 
 ```
 CE1113_P2/
-├── Reproductor/        el proyecto: sistema de Platform Designer, pines, hardware propio (ip/),
-│                       software del ARM (sw/) y Makefile
+├── Reproductor/        el proyecto: sistema de Platform Designer, pines por placa, hardware
+│                       propio (ip/), software del ARM (sw/) y Makefile
+├── ClienteBT/          cliente en Python (PC) que transmite audio al reproductor por Bluetooth
 ├── tests/              simulación del hardware propio (hw/) y pruebas en la placa
 ├── dsp/                modelo del filtro DSP en Python: código, pruebas y vectores de prueba
-├── scripts/            scripts de Quartus, Nios V y HPS
-├── docs/               estado, tareas, guía de inicio, convenciones de Git y documentación del DSP (dsp/)
+├── scripts/            scripts de Quartus, HPS (gdb-server, imagen SD), DSP y Nios V
+├── docs/               arquitectura y estado, guía de inicio, convenciones de Git (development/)
+│                       y documentación del DSP (dsp/)
 ├── ejemplo-blink/      ejemplos de referencia (no son parte del reproductor)
 └── ejemplo-niosv/
 ```
 
 ### Inicio rápido
 
-Con el entorno instalado (ver la guía de inicio) y la placa conectada:
+Con el entorno instalado (ver la guía de inicio) y la placa conectada. Por JTAG, para desarrollar:
 
 ```bash
 cd Reproductor
-make hw && make prog    # hardware
+make hw && make prog    # hardware (BOARD=de10 para la DE10-Standard)
 make gdbserver          # terminal 1
 make consola            # terminal 2
 make sw && make load    # terminal 3: software del ARM
 ```
+
+Arranque autónomo: `make sd BOARD=de1-soc` genera la imagen y la graba en la microSD (pide
+confirmar el dispositivo); ver [`Reproductor/ARRANQUE_SD.md`](Reproductor/ARRANQUE_SD.md).
 
 ---
 

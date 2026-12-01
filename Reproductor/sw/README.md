@@ -1,7 +1,9 @@
 # Software del reproductor (ARM Cortex-A9, bare metal)
 
-Corre en el HPS sin sistema operativo, en la OCRAM (64 KB en `0xFFFF0000`), y se carga por JTAG.
-Acceso directo a registros, sin HAL. Todas las direcciones están en `include/hw.h`.
+Corre en el HPS sin sistema operativo, en la OCRAM (64 KB en `0xFFFF0000`). Se carga por JTAG
+para desarrollar, o lo lanza U-Boot desde la microSD en el arranque autónomo
+([`../ARRANQUE_SD.md`](../ARRANQUE_SD.md)). Acceso directo a registros, sin HAL. Todas las
+direcciones están en `include/hw.h`; el nombre de la placa (`PLACA_NOMBRE`), en `include/placa.h`.
 
 ## Compilar, cargar y ver la consola
 
@@ -22,13 +24,18 @@ Requiere `gcc-arm-none-eabi`, `binutils-arm-none-eabi` y `gdb-multiarch`.
 ```
 sw/
 ├── arranque/
-│   ├── start.S        vectores, watchdog, VBAR, pilas IRQ/SVC, .bss, salto a main
-│   └── ocram.ld       mapa de memoria: código y datos en la OCRAM, pilas al final
-├── include/hw.h       direcciones del HPS y del sistema de Platform Designer, IDs de IRQ
-├── drivers/           un módulo por periférico
-├── reproductor/       lógica del reproductor
-├── main.c             inicialización y lazo principal
-└── cargar.gdb         script de make debug
+│   ├── start.S            vectores, watchdog, VBAR, pilas IRQ/SVC, .bss, salto a main
+│   ├── ocram.ld           mapa de memoria: código y datos en la OCRAM, pilas al final
+│   ├── boot.cmd           script de U-Boot (boot.scr): carga el RBF y lanza reproductor.bin
+│   ├── reporte_ocram.sh   reporte de uso de la OCRAM de make sw
+│   └── verificar_bin.sh   verifica el BIN (entrada, rango de carga, tamaño, vector inicial)
+├── include/               hw.h (direcciones e IDs de IRQ) y placa.h
+├── drivers/               un módulo por periférico
+├── reproductor/           lógica del reproductor
+├── tests/                 pruebas en la PC (FAT, OCRAM, μ-law) y utilidades del HC-06
+├── main.c                 inicialización y lazo principal
+├── mem.c                  memset, memcpy, memmove y memcmp (no hay biblioteca de C)
+└── cargar.gdb             script de make debug
 ```
 
 ### Drivers
@@ -75,27 +82,41 @@ El periférico propio está en `0xFF206000`, usa `f2h_irq0[2]` (GIC 74) y expone
 niveles y banderas de desborde. El HC-06 debe configurarse una vez a 115200 con
 `sw/tests/configurar_hc06_115200.py` (`AT+BAUD8` en firmware linvor).
 
-## Qué hace hoy el programa
-
-Sirve como prueba de humo de toda la base:
+## Uso
 
 | Acción | Resultado |
 |---|---|
-| Arranque | La consola muestra el estado de `hex_ctrl`, `dsp_filter`, la SD (bus, capacidad), FAT y la lista de `.wav` (si no hay `.wav`, usa 10 tonos de prueba) |
+| Arranque | La consola muestra la placa, el estado de `hex_ctrl`, `dsp_filter`, la SD (bus, capacidad), FAT y la lista de `.wav` de la partición `MUSIC` (si no hay `.wav`, usa 10 tonos de prueba: `Fuente: TONOS`) |
 | KEY0 | Play / pausa de la canción actual (o tono de prueba); el tiempo corre en HEX3–0 |
 | KEY1 | Stop: vuelve al inicio de la canción, silencio y tiempo a 00:00 |
 | KEY2 / KEY3 | Canción anterior / siguiente (de la SD o tonos de prueba), número en HEX5–4; la consola muestra título, artista, álbum y duración |
 | SW[1:0] | Filtro: 0 bypass, 1 pasa-altos, 2 pasa-banda, 3 ecualizador (los tres en `dsp_filter`); se ve en LEDR[1:0] y en el VGA. La consola imprime una línea por cambio con el tiempo medido (95,8 ms con un switch a la vez; requisito < 100 ms) |
 | Potenciómetro | Volumen |
 | SW2, SW3–SW7 | Ecualizador de 5 bandas: SW2 lo enciende y SW3–SW7 encienden las bandas de 100 Hz, 400 Hz, 1,5 kHz, 4 kHz y 10 kHz (−12 dB cada una); se ve en LEDR2 (alguna banda activa), LEDR7–LEDR3 y en el VGA, y la consola imprime las bandas y el tiempo de cada cambio |
+| SW9 | Fuente Bluetooth (ver *Streaming Bluetooth*) |
+| SW8 con SW9 abajo | Modo eco del UART Bluetooth, para probar el enlace con el HC-06 |
 | LEDR8 / LEDR9 | Reproduciendo / fuente Bluetooth activa (SW9) |
 
 Cada cambio se informa en la consola.
+
+## Pruebas en la PC
+
+Desde `Reproductor/`:
+
+```bash
+make test-ocram-guard                         # límites de memoria del linker (ver Memoria)
+make test-fat-music IMAGE=../build/sd-reproductor-de1-soc.img   # selección de la partición MUSIC
+make test-bt-uart                             # testbench de bt_uart (Questa) y códec μ-law
+```
+
+La lógica de `filtros.c` se prueba aparte con `tests/filtros-pc/ejecutar.sh` (también en el CI).
 
 ## La tarjeta SD
 
 - **Encienda la placa con la SD ya puesta.** El BootROM es el que configura el reloj y los
   pines del controlador; si la SD se mete después, `sdmmc_iniciar` falla.
+- Con la imagen de `make sd`, los `.wav` van en la raíz de la partición `MUSIC`. También sirve una
+  tarjeta con una sola partición FAT32 (formateada en la PC).
 - FAT32 (lo normal en tarjetas de hasta 32 GB). Los `.wav` van en la raíz; las carpetas como
   `System Volume Information`, los archivos ocultos y los `._*` de macOS se ignoran.
 - WAV PCM de 16 bits, mono o estéreo, de 4 a 48 kHz (se remuestrea a 44.1 kHz).
@@ -107,7 +128,8 @@ los datos leídos son idénticos a los originales.
 
 ## Relojes, caché e interrupciones (sin preloader)
 
-Al cargar por JTAG no corre ningún preloader, así que el firmware hace lo que él haría:
+Al cargar por JTAG no corre ningún preloader, así que el firmware hace lo que él haría (en el
+arranque desde la SD el SPL ya lo hizo y estos pasos son inocuos):
 
 - `hps_iniciar()` → `hps_relojes()` programa el PLL principal: CPU a 800 MHz, L3/L4 a
   200/100 MHz. Sin esto todo el HPS corre con el oscilador de 25 MHz y no alcanza para leer la

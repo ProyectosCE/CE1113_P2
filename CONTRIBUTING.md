@@ -2,9 +2,9 @@
 
 Cómo trabajar en grupo sobre la base del reproductor sin romper lo que ya funciona.
 
-- **Si es tu primera vez: [`docs/GUIA_INICIO.md`](docs/GUIA_INICIO.md)** (instalar, compilar y ver la base funcionando)
-- Estado de la base y descripción de cada módulo: [`docs/README.md`](docs/README.md)
-- Tareas pendientes y reparto: [`docs/TAREAS.md`](docs/TAREAS.md)
+- **Si es tu primera vez: [`docs/GUIA_INICIO.md`](docs/GUIA_INICIO.md)** (instalar, compilar y ver el reproductor funcionando)
+- Arquitectura, estado y descripción de cada módulo: [`docs/README.md`](docs/README.md)
+- Lo que falta: sección 6 de [`docs/README.md`](docs/README.md#6-qué-falta)
 - Ramas: [`docs/development/branching-strategy.md`](docs/development/branching-strategy.md)
 - Commits: [`docs/development/commit-convention.md`](docs/development/commit-convention.md)
 
@@ -95,7 +95,7 @@ docs/                      estado, tareas, convenciones y documentación del DSP
 
 ## 4. Flujo de Git
 
-1. Tomar un paquete de [`docs/TAREAS.md`](docs/TAREAS.md) y crear (o asignarse) su **issue**.
+1. Tomar un pendiente de [`docs/README.md`](docs/README.md#6-qué-falta) y crear (o asignarse) su **issue**.
 2. Rama desde `develop`: `feature/lectura-sd`, `feature/filtro-fir-hw`, `fix/...`, `docs/...`, `test/...`
 3. Commits pequeños y descriptivos con el formato `[TAG] Descripción` (ver la convención).
 4. Antes del PR: `git merge develop` en la rama, compilar (`make hw` si tocó hardware, `make sw`),
