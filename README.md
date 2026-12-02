@@ -298,8 +298,25 @@ Lista de cumplimiento completa: [`docs/diseno/software.md`](docs/diseno/software
 
 #### Capturas y videos
 
-*(Agregar las fotos y videos de la demostración en `docs/img/`: reproductor funcionando, pantalla
-VGA, displays, cambio de filtros y Bluetooth.)*
+**Montaje en la DE1-SoC** y **pantalla VGA** del reproductor:
+
+<p align="center">
+  <img src="docs/imgs/fpga_setup.jpg" alt="DE1-SoC con el potenciómetro de volumen, el módulo Bluetooth HC-06, la salida VGA y los parlantes" height="420">
+  &nbsp;
+  <img src="docs/imgs/UI.jpg" alt="Interfaz VGA del reproductor: canción, metadatos, tiempo, volumen, filtro y lista de canciones" height="420">
+</p>
+
+En el montaje se ven el potenciómetro de volumen en la protoboard (canal del ADC), el módulo
+Bluetooth HC-06 en JP1, el cable VGA, los parlantes en Line Out y el tiempo en los displays de 7
+segmentos. La pantalla VGA muestra el número de canción, los metadatos, el formato, el estado, el
+tiempo, el volumen, el filtro activo y la lista de canciones de la SD.
+
+**Videos de demostración** (clic en la imagen para abrir el video):
+
+| Funcionamiento general | Extra: ecualizador de 5 bandas | Extra: audio por Bluetooth |
+|:---:|:---:|:---:|
+| [<img src="docs/imgs/miniaturas/funcionamiento_general_demo.jpg" alt="Video del funcionamiento general" width="230">](docs/vids/funcionamiento_general_demo.mp4) | [<img src="docs/imgs/miniaturas/extra_eq_demo.jpg" alt="Video del ecualizador de 5 bandas" width="230">](docs/vids/extra_eq_demo.mp4) | [<img src="docs/imgs/miniaturas/extra_bluetooth_demo.jpg" alt="Video del streaming por Bluetooth" width="230">](docs/vids/extra_bluetooth_demo.mp4) |
+| Reproducción, controles con KEY0–KEY3, tiempo en los displays, volumen y cambio de filtro con SW1–SW0 (53 s) | Bandas de 100 Hz a 10 kHz ajustadas con SW2–SW7, con el estado en la VGA (2 min 20 s) | Envío de un WAV desde el cliente en Python (`ClienteBT/`) al reproductor por el HC-06 (21 s) |
 
 ---
 
