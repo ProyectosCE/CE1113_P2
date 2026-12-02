@@ -1,6 +1,6 @@
 /*
  * Arranque minimo con interrupciones para el Cortex-A9 (core 0), corriendo en la OCRAM.
- * Igual que ../inc0-hps/start.S, mas: VBAR apuntando a la tabla de vectores, pila de modo IRQ
+ * Igual que ../hps-ocram/start.S, mas: VBAR apuntando a la tabla de vectores, pila de modo IRQ
  * y una entrada de IRQ que llama a irq_handler() en C.
  */
     .section .vectors, "ax"

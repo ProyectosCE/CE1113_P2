@@ -1,12 +1,12 @@
 /*
- * Incremento 2 - prueba del audio: tono triangular de 441 Hz por Line Out.
+ * Prueba del audio: tono triangular de 441 Hz por Line Out.
  *
  * - Envia muestras al Audio Core por sondeo del registro fifospace.
  * - LEDR0 cambia cada 44100 muestras (1 s de audio si el codec va a 44.1 kHz).
  * - Cada 10 s de audio imprime el total por la JTAG UART (scripts/general/terminal.sh).
  * - LEDR9 encendido = el programa arranco y los puentes HPS->FPGA estan habilitados.
  *
- * Acceso directo a registros (sin HAL). Se compila con ../inc0-hps/start.S y ocram.ld.
+ * Acceso directo a registros (sin HAL). Se compila con ../hps-ocram/start.S y ocram.ld.
  */
 #include <stdint.h>
 
@@ -70,7 +70,7 @@ int main(void)
 
     uint32_t leds = 1u << 9;
     REG(LEDS) = leds;
-    uart_puts("\r\ninc2: tono de 441 Hz por Line Out\r\n");
+    uart_puts("\r\naudio-tono: tono de 441 Hz por Line Out\r\n");
 
     /* Vaciar los FIFOs de salida */
     REG(AUDIO_CTRL) = AUDIO_CTRL_CW;

@@ -38,7 +38,7 @@ sin cambios si el hardware no responde, y en el bypass eso parecería correcto.
 cd tests/hex-dsp
 arm-none-eabi-gcc -mcpu=cortex-a9 -marm -O1 -g -nostdlib -ffreestanding -Wall -Wextra \
     -I../../Reproductor/sw/include -I../../Reproductor/sw/drivers -I../../Reproductor/sw/reproductor \
-    -T ../inc0-hps/ocram.ld ../inc0-hps/start.S main.c ../../Reproductor/sw/drivers/dsp.c \
+    -T ../hps-ocram/ocram.ld ../hps-ocram/start.S main.c ../../Reproductor/sw/drivers/dsp.c \
     -o hex-dsp.elf
 arm-none-eabi-size hex-dsp.elf      # text + data + bss debe quedar por debajo de 65536 (OCRAM)
 
@@ -46,7 +46,7 @@ arm-none-eabi-size hex-dsp.elf      # text + data + bss debe quedar por debajo d
 ../../scripts/hps/gdb-server.sh
 
 # Terminal 2: cargar y ejecutar
-gdb-multiarch -x ../inc0-hps/cargar.gdb hex-dsp.elf
+gdb-multiarch -x ../hps-ocram/cargar.gdb hex-dsp.elf
 (gdb) continue
 
 # Terminal 3: consola JTAG UART

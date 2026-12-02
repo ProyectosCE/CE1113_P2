@@ -12,7 +12,7 @@
  *   cada 44100 muestras pasa 1 s.
  *
  * hex_ctrl y el codec se manejan con acceso directo a registros (sin HAL). Se compila con
- * ../inc0-hps/start.S, ocram.ld y el driver dsp.c (ver README.md).
+ * ../hps-ocram/start.S, ocram.ld y el driver dsp.c (ver README.md).
  */
 #include <stdbool.h>
 #include <stdint.h>

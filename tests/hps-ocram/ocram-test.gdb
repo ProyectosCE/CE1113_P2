@@ -1,4 +1,4 @@
-# Incremento 0 - prueba de acceso del depurador a la OCRAM (sin programa cargado).
+# Prueba de acceso del depurador a la OCRAM (sin programa cargado).
 # Escribe y relee una palabra al inicio de cada bloque de 4 KB (16 bloques = 64 KB).
 # Uso (con el gdb-server corriendo):
 #   gdb-multiarch -batch -x ocram-test.gdb
