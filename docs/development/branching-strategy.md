@@ -156,3 +156,29 @@ Las ramas `feature/`, `fix/`, `task/`, `docs/`, `test/` y `refactor/` son tempor
 8. Eliminar las ramas de trabajo después de integrarlas.
 9. Evitar nombres genéricos como `feature/cambios` o `task/arreglos`.
 10. Mantener el flujo simple y evitar reglas adicionales que no aporten valor al proyecto.
+
+---
+
+## 8. Ramas usadas en el proyecto
+
+El flujo de este documento sigue la idea de Git Flow (rama estable, rama de integración y ramas de
+trabajo cortas). Ramas de trabajo con las que se desarrolló el reproductor, todas integradas a
+`develop` por Pull Request:
+
+| Rama | Contenido |
+|---|---|
+| `feature/arranque-baremetal` | Arranque bare-metal del ARM desde la microSD |
+| `feature/integracion-dsp-soc` | Integración de `dsp_filter` al sistema de Platform Designer |
+| `feature/procesamiento-dsp` | Filtros en el reproductor (PR #73) |
+| `feature/ecualizador-5-bandas` | Crédito extra: ecualizador de 5 bandas (PR #72) |
+| `feature/extra-bt` | Crédito extra: audio por Bluetooth (PR #75) |
+| `feature/soporte-de1-y-de10` | Compilación para la DE1-SoC y la DE10-Standard |
+| `fix/archivos-por-placa`, `fix/uso-dos-placas`, `fix/board-mk-fuera-del-repo` | Correcciones del soporte de dos placas |
+| `task/ajustes-dos-placas`, `task/sintesis-dsp-filter` | Ajustes y síntesis del módulo propio |
+| `docs/documentacion-final` | Documentación de entrega |
+
+Cada Pull Request usa la plantilla de `.github/pull_request_template.md`, que enlaza el issue que
+resuelve (`Closes #N`), y pasa por el CI (formato de commits, lint del HDL y compilación del
+firmware) antes de integrarse. `develop` se integra a `main` por Pull Request en las versiones
+estables (por ejemplo, PR #74 y #76).
+

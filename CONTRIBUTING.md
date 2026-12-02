@@ -1,10 +1,10 @@
 # Guía de colaboración
 
-Cómo trabajar en grupo sobre la base del reproductor sin romper lo que ya funciona.
+Cómo trabajar en grupo sobre el reproductor sin romper lo que ya funciona.
 
-- **Si es tu primera vez: [`docs/GUIA_INICIO.md`](docs/GUIA_INICIO.md)** (instalar, compilar y ver la base funcionando)
-- Estado de la base y descripción de cada módulo: [`docs/README.md`](docs/README.md)
-- Tareas pendientes y reparto: [`docs/TAREAS.md`](docs/TAREAS.md)
+- **Si es tu primera vez: [`docs/GUIA_INICIO.md`](docs/GUIA_INICIO.md)** (instalar, compilar y ver el reproductor funcionando)
+- Arquitectura, estado y descripción de cada módulo: [`docs/README.md`](docs/README.md)
+- Estado final y cumplimiento del enunciado: sección 6 de [`docs/README.md`](docs/README.md#6-estado-final)
 - Ramas: [`docs/development/branching-strategy.md`](docs/development/branching-strategy.md)
 - Commits: [`docs/development/commit-convention.md`](docs/development/commit-convention.md)
 
@@ -46,21 +46,23 @@ periférico nuevo no responde o lee siempre 0 / 4095, casi seguro el nombre del 
 Reproductor/
 ├── reproductor.qsys       sistema de Platform Designer
 ├── pines_de1_soc.qsf      pines de la FPGA (DE1-SoC; pines_de10_standard.qsf para la DE10)
-├── ip/                    hardware propio (SystemVerilog + _hw.tcl): hex_ctrl, dsp_filter
+├── ip/                    hardware propio (SystemVerilog + _hw.tcl): hex_ctrl, dsp_filter,
+│                          vga_texto, bt_uart
 ├── sw/                    software del ARM (ver sw/README.md)
 │   ├── include/hw.h       TODAS las direcciones e IRQ
 │   ├── drivers/           un archivo por periférico
 │   └── reproductor/       lógica del reproductor
 └── Makefile
+ClienteBT/                 cliente Bluetooth en Python (PC)
 tests/                     pruebas: simulación (hw/) y pruebas en placa
 dsp/                       modelo del filtro DSP en Python (ver docs/dsp/README.md)
-scripts/                   scripts de Quartus, Nios V y HPS
-docs/                      estado, tareas, convenciones y documentación del DSP (dsp/)
+scripts/                   scripts de Quartus, HPS (gdb-server, imagen SD), DSP y Nios V
+docs/                      documentos de diseño (diseno/), arquitectura y estado, convenciones y DSP (dsp/)
 ```
 
 ---
 
-## 3. Reglas para no romper la base
+## 3. Reglas para no romper lo que funciona
 
 ### Hardware
 
@@ -89,14 +91,13 @@ docs/                      estado, tareas, convenciones y documentación del DSP
 4. **Interrupciones:** los manejadores hacen lo mínimo (leer, limpiar, marcar un evento) y el
    trabajo pesado va en el lazo principal. Registrar manejadores con `gic_registrar()`.
 5. `make sw` debe compilar **sin warnings**.
-6. Los `TODO` del esqueleto marcan lo pendiente: al implementar uno, borrar el `TODO`.
 
 ---
 
 ## 4. Flujo de Git
 
-1. Tomar un paquete de [`docs/TAREAS.md`](docs/TAREAS.md) y crear (o asignarse) su **issue**.
-2. Rama desde `develop`: `feature/lectura-sd`, `feature/filtro-fir-hw`, `fix/...`, `docs/...`, `test/...`
+1. Crear (o asignarse) el **issue** de la tarea.
+2. Rama desde `develop`: `feature/...`, `fix/...`, `task/...`, `docs/...`, `test/...`
 3. Commits pequeños y descriptivos con el formato `[TAG] Descripción` (ver la convención).
 4. Antes del PR: `git merge develop` en la rama, compilar (`make hw` si tocó hardware, `make sw`),
    simular si tocó `ip/`, probar en la placa.

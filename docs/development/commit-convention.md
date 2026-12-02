@@ -217,3 +217,49 @@ Los tags permitidos son:
 ```
 
 Cada commit debe representar un cambio lógico y mantener un mensaje claro para facilitar la revisión y el seguimiento del historial del proyecto.
+
+---
+
+## 8. Relación con Conventional Commits
+
+El enunciado del proyecto pide un historial con mensajes descriptivos siguiendo
+[Conventional Commits](https://www.conventionalcommits.org/). El grupo usa un formato propio,
+acordado desde el inicio, que cubre lo mismo: cada commit declara su **tipo** al inicio del asunto
+y lleva una descripción breve, y opcionalmente un cuerpo con el contexto.
+
+| Este repositorio | Conventional Commits | Uso |
+|---|---|---|
+| `[ADD]` | `feat` | Funcionalidad, módulo o archivo nuevo |
+| `[UPDATE]` | `feat` / `perf` | Cambio o ampliación de algo existente |
+| `[FIX]` | `fix` | Corrección de un error |
+| `[DEL]` | `chore` | Eliminación de archivos o componentes |
+| `[DOCS]` | `docs` | Documentación |
+| `[TEST]` | `test` | Pruebas |
+| `[REFACTOR]` | `refactor` | Reorganización sin cambio de comportamiento |
+
+Ejemplo del historial con su equivalente:
+
+```text
+[FIX] evitar inundacion de peticiones Bluetooth   ≈   fix: evitar inundación de peticiones Bluetooth
+[ADD] BT UART Driver                              ≈   feat: driver de BT UART
+[DOCS] Síntesis de dsp_filter a 8 etapas          ≈   docs: síntesis de dsp_filter a 8 etapas
+```
+
+Diferencias con Conventional Commits:
+
+* El tipo va entre corchetes y en mayúsculas en lugar de `tipo:`.
+* Se permiten dos tipos en un mismo commit (`[UPDATE][TEST]`) en vez de uno solo.
+* No se usa el ámbito (`feat(dsp):`) ni el marcador de cambio incompatible (`!`); el ámbito queda
+  implícito en la descripción y en la rama de trabajo.
+
+### 8.1 Verificación automática
+
+El formato no depende de la disciplina de cada integrante: el trabajo `commits` del CI
+(`.github/workflows/ci.yml`) revisa en cada push y en cada Pull Request hacia `develop` o `main`
+que el asunto de todos los commits (sin contar los merges) cumpla la expresión:
+
+```text
+^(\[(ADD|UPDATE|FIX|DEL|DOCS|TEST|REFACTOR)\]){1,2} [^ ].*
+```
+
+Si un commit no la cumple, el CI falla y el Pull Request no se integra.

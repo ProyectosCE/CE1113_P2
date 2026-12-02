@@ -1,11 +1,10 @@
-# quartus-tools: scripts de línea de comandos
+# Scripts de línea de comandos
 
-> Herramientas del repo para Quartus Prime Lite 25.1std y la DE1-SoC. Para el proyecto, ver el
-> [README principal](../README.md); el `Makefile` de `Reproductor/` usa estos scripts.
+Scripts para trabajar con Quartus Prime Lite 25.1std, la DE1-SoC y la DE10-Standard desde la
+terminal. El `Makefile` de `Reproductor/` los usa; para el proyecto, ver el
+[README principal](../README.md).
 
-Scripts para trabajar con Quartus Prime Lite 25.1std y la DE1-SoC desde la terminal.
-
-Todos los scripts viven en `scripts/` (los ejemplos solo tienen Makefiles), por categoria:
+Por categoría:
 
 **`scripts/general/`** (cualquier proyecto Quartus / DE1-SoC)
 
@@ -17,12 +16,15 @@ Todos los scripts viven en `scripts/` (los ejemplos solo tienen Makefiles), por 
 | `program.sh` | Programa la FPGA de la DE1-SoC con un `.sof` por JTAG |
 | `terminal.sh` | Abre la consola JTAG UART (`juart-terminal`) |
 
-**`scripts/nios/`** (software para el Nios V)
+**`scripts/nios/`** (software para el Nios V, ejemplos)
 
 | Script | Funcion |
 |---|---|
 | `build-sw.sh` | Desde un `.sopcinfo`: crea (si falta) el proyecto de software, genera el BSP y compila el ELF |
 | `download.sh` | Descarga un `.elf` al Nios V por JTAG y lo ejecuta |
+| `bake.sh` | Mete el firmware en la RAM on-chip del `.sof` sin volver a sintetizar |
+
+Solo los usa `ejemplo-niosv/`: el reproductor no tiene Nios V.
 
 **`scripts/hps/`** (ARM Cortex-A9 del HPS)
 
@@ -32,6 +34,12 @@ Todos los scripts viven en `scripts/` (los ejemplos solo tienen Makefiles), por 
 | `grabar_imagen_sd.sh` | Coloca P2 `MUSIC` de 1 GiB al final de la SD; en actualizaciones escribe solo LOADER/SYSTEM, preservando íntegramente MUSIC |
 | `gdb-server.sh` | Arranca el gdb-server de Ashling (incluido en Quartus) para el Cortex-A9, puerto 3334 |
 
+**`scripts/dsp/`** (modelo del filtro en Python)
+
+| Script | Funcion |
+|---|---|
+| `setup-env.sh` | `source scripts/dsp/setup-env.sh`: crea y activa el entorno virtual de `dsp/` e instala `dsp/requirements.txt` (ver [`docs/dsp/entorno-python.md`](../docs/dsp/entorno-python.md)) |
+
 **`scripts/hw/`** (verificación del hardware propio)
 
 | Script | Funcion |
@@ -39,12 +47,12 @@ Todos los scripts viven en `scripts/` (los ejemplos solo tienen Makefiles), por 
 | `docker.sh` | Lint y simulación en Docker con Verilator y cocotb (imagen en `Dockerfile`; ver `tests/hw/README.md`) |
 | `reporte-dsp.sh` | Recursos y timing de `dsp_filter` a partir de la compilación de `make hw` (correr desde `Reproductor/`; `de1` o `de10` elige la placa, por defecto la de `.board.mk` o la DE1-SoC; deja los reportes en `output_de1/reporte-dsp/` u `output_de10/reporte-dsp/`) |
 
-Plantilla de pines: `de1-soc-pines.qsf` (CLOCK, KEY, SW, LEDR, HEX0-5).
+Plantilla de pines de la DE1-SoC en la raíz del repo: `de1-soc-pines.qsf` (CLOCK, KEY, SW, LEDR, HEX0-5).
 
 ## Requisitos
 
 - Quartus instalado en `~/altera_lite/25.1std` (otra ruta: `export ALTERA_ROOT=/ruta/a/altera_lite/25.1std`).
-- DE1-SoC conectada por el USB-Blaster (puerto USB-Blaster II/USB de la placa) y encendida.
+- DE1-SoC o DE10-Standard conectada por el USB-Blaster (puerto USB-Blaster II/USB de la placa) y encendida.
 - Reglas udev del USB-Blaster en `/etc/udev/rules.d/51-usbblaster.rules` (ver abajo; sin ellas
   `jtagconfig` solo funciona con `sudo`).
 
@@ -80,7 +88,7 @@ jtagconfig             # 4BA00477 SOCVHPS y la FPGA: 02D120DD (DE1-SoC) o 02D020
 ### Entorno
 
 ```bash
-source ~/quartus-tools/scripts/general/env.sh
+source scripts/general/env.sh     # desde la raíz del repo
 ```
 
 Agrega las herramientas al `PATH` de la sesión actual y define `QUARTUS_ROOTDIR` y
@@ -89,17 +97,17 @@ Agrega las herramientas al `PATH` de la sesión actual y define `QUARTUS_ROOTDIR
 asi que despues de hacer `source` se pueden llamar sin ruta (`build.sh`, `program.sh`, `terminal.sh`,
 `download.sh`, `bake.sh`, `build-sw.sh`, `create-project.sh`). Los demás scripts lo cargan solos.
 
-Para tenerlo en cada terminal: `echo 'source ~/quartus-tools/scripts/general/env.sh' >> ~/.bashrc`.
+Para tenerlo en cada terminal: `echo 'source /ruta/a/CE1113_P2/scripts/general/env.sh' >> ~/.bashrc`.
 
 ### Compilar (sintesis -> bitstream)
 
 ```bash
 # Fuentes + archivo de pines (crea el proyecto automaticamente en ./output)
-~/quartus-tools/scripts/general/build.sh -t top_module -p pines.qsf top_module.v otro.sv timing.sdc
+scripts/general/build.sh -t top_module -p pines.qsf top_module.v otro.sv timing.sdc
 
 # Opciones: -d dispositivo (def. 5CSEMA5F31C6), -o directorio de salida, -n nombre
 # Proyecto Quartus existente
-~/quartus-tools/scripts/general/build.sh ruta/proyecto.qpf
+scripts/general/build.sh ruta/proyecto.qpf
 ```
 
 - `-t` es el modulo top-level; las fuentes pueden ser `.v .sv .vhd .qip .sdc`. Con `-q sistema.qsys`
@@ -116,11 +124,11 @@ Para tenerlo en cada terminal: `echo 'source ~/quartus-tools/scripts/general/env
 
 ```bash
 # Genera el .qip con qsys-generate, crea el proyecto y compila
-~/quartus-tools/scripts/general/build.sh -t hello -p pines.qsf -q hello.qsys timing.sdc
+scripts/general/build.sh -t hello -p pines.qsf -q hello.qsys timing.sdc
 # Solo crear el proyecto (abrirlo en Quartus), sin compilar
-~/quartus-tools/scripts/general/create-project.sh -t hello -p pines.qsf -q hello.qsys timing.sdc
+scripts/general/create-project.sh -t hello -p pines.qsf -q hello.qsys timing.sdc
 # Si ya tiene el .qip generado, pasarlo como fuente
-~/quartus-tools/scripts/general/create-project.sh -t hello -p pines.qsf hello/synthesis/hello.qip timing.sdc
+scripts/general/create-project.sh -t hello -p pines.qsf hello/synthesis/hello.qip timing.sdc
 ```
 
 ### Software para Nios V
@@ -131,7 +139,7 @@ drivers). Requisitos: `niosv-bsp`/`niosv-app` (incluidos en `env.sh`), `cmake`, 
 `riscv32-unknown-elf` y el USB-Blaster para descargar.
 
 ```bash
-~/quartus-tools/scripts/nios/build-sw.sh sistema.sopcinfo [directorio] [-n nombre] [-s fuentes] [-f]
+scripts/nios/build-sw.sh sistema.sopcinfo [directorio] [-n nombre] [-s fuentes] [-f]
 ```
 
 Un solo comando, solo con el `.sopcinfo` como argumento obligatorio:
@@ -149,8 +157,8 @@ para RAM de 8 KB, donde no cabe `printf`: use `alt_putstr()`). Luego se descarga
 ### Programar la FPGA
 
 ```bash
-~/quartus-tools/scripts/general/program.sh diseno.sof        # dispositivo 2 (FPGA)
-~/quartus-tools/scripts/general/program.sh diseno.sof 2      # indice explicito
+scripts/general/program.sh diseno.sof        # dispositivo 2 (FPGA)
+scripts/general/program.sh diseno.sof 2      # indice explicito
 ```
 
 La cadena JTAG de la DE1-SoC tiene dos dispositivos: `1` = HPS (ARM, `SOCVHPS`) y
@@ -159,9 +167,9 @@ La cadena JTAG de la DE1-SoC tiene dos dispositivos: `1` = HPS (ARM, `SOCVHPS`) 
 ### Terminal JTAG UART
 
 ```bash
-~/quartus-tools/scripts/general/terminal.sh          # instancia 0
-~/quartus-tools/scripts/general/terminal.sh 1        # otra instancia de JTAG UART
-DEVICE=2 ~/quartus-tools/scripts/general/terminal.sh # dispositivo de la cadena (2 por defecto)
+scripts/general/terminal.sh          # instancia 0
+scripts/general/terminal.sh 1        # otra instancia de JTAG UART
+DEVICE=2 scripts/general/terminal.sh # dispositivo de la cadena (2 por defecto)
 ```
 
 Salir con `Ctrl+C`. Requiere que la FPGA ya este programada con un diseno que
@@ -170,9 +178,9 @@ incluya el IP *JTAG UART*.
 ## Flujo tipico
 
 ```bash
-~/quartus-tools/scripts/general/build.sh -t top -p pines.qsf top.v timing.sdc
-~/quartus-tools/scripts/general/program.sh output/top.sof
-~/quartus-tools/scripts/general/terminal.sh
+scripts/general/build.sh -t top -p pines.qsf top.v timing.sdc
+scripts/general/program.sh output/top.sof
+scripts/general/terminal.sh
 ```
 
 ## Problemas comunes
@@ -195,7 +203,7 @@ Quartus.
 
 ```bash
 scripts/hps/gdb-server.sh                 # terminal 1: se queda esperando a gdb (Q para salir)
-gdb-multiarch -x cargar.gdb programa.elf  # terminal 2: ver tests/inc0-hps/cargar.gdb
+gdb-multiarch -x cargar.gdb programa.elf  # terminal 2: ver tests/hps-ocram/cargar.gdb
 ```
 
 - Sin SD, el BootROM deja activo un watchdog que reinicia el HPS a los pocos segundos: hay que
@@ -203,45 +211,18 @@ gdb-multiarch -x cargar.gdb programa.elf  # terminal 2: ver tests/inc0-hps/carga
 - No repita `target remote` en una sesion ya conectada: el gdb-server queda colgado. Si pasa,
   cierre gdb, `Q` en el gdb-server, vuelva a arrancarlo y reconecte.
 - Probado en la DE1-SoC: sin preloader, el depurador y el CPU acceden a los 64 KB de la OCRAM
-  (`0xFFFF0000`); ahi corre el programa. Prueba minima en `tests/inc0-hps/`.
+  (`0xFFFF0000`); ahi corre el programa. Prueba minima en `tests/hps-ocram/`.
 
 ### Descargar un ELF a mano
 
 ```bash
-~/quartus-tools/scripts/nios/download.sh programa.elf [--no-run] [--no-reset]
+scripts/nios/download.sh programa.elf [--no-run] [--no-reset]
 ```
 
 ## Ejemplos
 
-Cada ejemplo tiene su propio `README.md` con los pasos: `ejemplo-blink/` (Verilog + pines) y `ejemplo-niosv/` (Platform Designer + software).
-
-## Ejemplo: blink en la DE1-SoC
-
-`ejemplo-blink/` es un diseno minimo para recorrer todo el flujo: `blink.v` (LED0
-parpadea, KEY0 lo apaga), `pines.qsf` (pines de la DE1-SoC) y `timing.sdc` (reloj de 50 MHz).
-
-```bash
-cd ejemplo-blink
-make          # sintesis + fitter + assembler -> output/blink.sof
-make prog     # ademas programa la placa
-```
-
-Equivale a:
-
-```bash
-../scripts/general/build.sh -t blink -p pines.qsf -o output blink.v timing.sdc
-../scripts/general/program.sh output/blink.sof
-```
-
-## Ejemplo: SoC Nios V (Platform Designer)
-
-`ejemplo-niosv/` contiene `hello.qsys` (Nios V/m + RAM 8 KB + JTAG UART + 8 LEDs),
-`pines.qsf` (reloj, reset en KEY0 y LEDR[7:0], con los nombres de puerto del sistema),
-`timing.sdc` y `sw/main.c`. `make hw` genera el qip y sintetiza el `.sof`; `make sw` crea y compila el proyecto de
-software; `make prog` programa la FPGA; `make run` descarga el ELF y abre la consola.
-
-> Estado: el hardware y el software compilan, la FPGA se programa y el ELF se descarga y ejecuta (el CPU corre y llega a la JTAG UART).
-> La salida de texto en la consola JTAG UART todavia no esta verificada (pendiente de diagnostico).
+`ejemplo-blink/` (Verilog + pines) y `ejemplo-niosv/` (Platform Designer + Nios V) recorren todo el
+flujo con estos scripts; cada uno tiene su `README.md` con los pasos.
 
 ## Licencia
 

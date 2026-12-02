@@ -1,7 +1,7 @@
 # Prueba de audio
 
 Toca un tono triangular de **441 Hz** por **Line Out** (jack verde) y verifica que el codec trabaje a
-**44.1 kHz**. Usa el arranque y el linker script de `../inc0-hps/`.
+**44.1 kHz**. Usa el arranque y el linker script de `../hps-ocram/`.
 
 | Indicador | Significado |
 |---|---|
@@ -15,15 +15,15 @@ Requisitos: FPGA programada con el sistema de `Reproductor/` (`make hw && make p
 
 ```bash
 # Compilar
-cd tests/inc2-audio
+cd tests/audio-tono
 arm-none-eabi-gcc -mcpu=cortex-a9 -marm -O1 -g -nostdlib -ffreestanding \
-    -T ../inc0-hps/ocram.ld ../inc0-hps/start.S main.c -o inc2.elf
+    -T ../hps-ocram/ocram.ld ../hps-ocram/start.S main.c -o audio-tono.elf
 
 # Terminal 1: gdb-server
 ../../scripts/hps/gdb-server.sh
 
 # Terminal 2: cargar y ejecutar
-gdb-multiarch -x ../inc0-hps/cargar.gdb inc2.elf
+gdb-multiarch -x ../hps-ocram/cargar.gdb audio-tono.elf
 (gdb) continue
 
 # Terminal 3: consola JTAG UART

@@ -59,13 +59,13 @@ switches se prueban igual; para el ADC basta un jumper de CH0 a GND (~0) o a 3.3
 # Compilar
 cd tests/io-adc
 arm-none-eabi-gcc -mcpu=cortex-a9 -marm -O1 -g -nostdlib -ffreestanding \
-    -T ../inc0-hps/ocram.ld start.S main.c -o io-adc.elf
+    -T ../hps-ocram/ocram.ld start.S main.c -o io-adc.elf
 
 # Terminal 1: gdb-server
 ../../scripts/hps/gdb-server.sh
 
 # Terminal 2: cargar y ejecutar
-gdb-multiarch -x ../inc0-hps/cargar.gdb io-adc.elf
+gdb-multiarch -x ../hps-ocram/cargar.gdb io-adc.elf
 (gdb) continue
 
 # Terminal 3: consola JTAG UART

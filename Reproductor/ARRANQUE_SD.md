@@ -81,8 +81,7 @@ y `0x30040`. U-Boot comienza en `0x40000` dentro de A2.
 
 ### Dependencias recomendadas durante la implementación
 
-El registro de implementación de los Hitos 3 y 4 recomendó instalar exactamente
-estos paquetes de Ubuntu/Debian:
+Paquetes de Ubuntu/Debian necesarios para compilar U-Boot y crear la imagen:
 
 ```bash
 sudo apt update
@@ -124,9 +123,8 @@ usado para los Hitos 0 a 8 es el siguiente:
 | System CD y datasheet ISSI | DE1-SoC v5.1.3 HW rev. F/G; `43TR16256A-85120AL(ISSI).pdf` | Solo para validación | Se usó para contrastar geometría y tiempos DDR3. No se copia a la SD. |
 | System CD DE10-Standard | DE10-Standard v1.4.0 | Solo como referencia | Referencias de placa, pines y DDR3; no se copia a la imagen. |
 
-Los PDF de conversaciones usados para recuperar decisiones no son dependencias
-del build. Tampoco lo son Linux, Yocto, `rootfs`, el preloader antiguo de SoC
-EDS ni los binarios U-Boot 2013 de la imagen Terasic.
+No son dependencias del build Linux, Yocto, `rootfs`, el preloader antiguo de
+SoC EDS ni los binarios U-Boot 2013 de la imagen Terasic.
 
 Versiones observadas en la máquina donde se validó el flujo (29 de noviembre
 de 2026):
@@ -199,8 +197,8 @@ make -C ~/src/u-boot O=~/build/uboot-de1soc \
 ```
 
 El sector absoluto `0xA00` equivale a la base de A2 (`0x800`) más el sector
-relativo `0x200` donde comienza `u-boot.img`. El chat de implementación probó
-primero el modo de búsqueda por tipo `0xA2`; la configuración finalmente usada
+relativo `0x200` donde comienza `u-boot.img`. Primero se probó el modo de
+búsqueda por tipo `0xA2`; la configuración finalmente usada
 y verificada en hardware es el sector absoluto `0xA00`. No deben mezclarse los
 dos métodos.
 
@@ -248,8 +246,8 @@ make img BOARD=de1-soc
 make img BOARD=de10-standard
 ```
 
-Los resultados son `~/CE1113_P2/build/sd-reproductor-de1-soc.img` y
-`~/CE1113_P2/build/sd-reproductor-de10-standard.img`. El Makefile selecciona
+Los resultados son `build/sd-reproductor-de1-soc.img` y
+`build/sd-reproductor-de10-standard.img`, en la raíz del repo (no versionados). El Makefile selecciona
 en conjunto el SPL/U-Boot, el RBF, el firmware y el manifiesto. Las opciones
 detalladas de `crear_imagen_sd.sh --help` quedan para rutas no estándar.
 
@@ -413,7 +411,7 @@ monta `SYSTEM` accidentalmente.
 La selección puede probarse sin placa:
 
 ```bash
-make test-fat-music IMAGE=~/CE1113_P2/build/sd-reproductor-de1-soc.img
+make test-fat-music IMAGE=../build/sd-reproductor-de1-soc.img
 ```
 
 Esto cubre MUSIC frente a SYSTEM, orden lógico/físico diferente, etiqueta

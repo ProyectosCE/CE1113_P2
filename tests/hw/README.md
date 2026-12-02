@@ -15,6 +15,10 @@ tests/hw/sim.sh hex_ctrl -gui  # abre Questa con las formas de onda
 El script carga `scripts/general/env.sh` (Questa y la licencia SALT) y compila desde
 `Reproductor/ip/<módulo>/<módulo>.sv`.
 
+`vga_texto` se probó directamente en la placa con el reproductor. El testbench de `bt_uart` está
+junto al módulo (`Reproductor/ip/bt_uart/tb_bt_uart.sv`) y se corre con `make test-bt-uart` desde
+`Reproductor/`.
+
 ## Entorno Docker: Verilator y cocotb
 
 Además de Questa, el repo trae una imagen de Docker con Verilator, cocotb 2.0.1 y las

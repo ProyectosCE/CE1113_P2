@@ -1,5 +1,5 @@
-# Incremento 0 - conecta, apaga el watchdog del BootROM, carga inc0.elf y para en main.
-# Uso (con el gdb-server corriendo):  gdb-multiarch -x cargar.gdb inc0.elf
+# Conecta, apaga el watchdog del BootROM, carga hps-ocram.elf y para en main.
+# Uso (con el gdb-server corriendo):  gdb-multiarch -x cargar.gdb hps-ocram.elf
 set architecture armv7
 set confirm off
 set pagination off

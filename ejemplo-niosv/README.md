@@ -92,7 +92,7 @@ un hola mundo).
 Todas las rutas son relativas a `ejemplo-niosv/`; `S` abrevia la carpeta de scripts.
 
 ```bash
-cd ~/quartus-tools/ejemplo-niosv
+cd ejemplo-niosv      # desde la raíz del repo
 S=../scripts
 ```
 
