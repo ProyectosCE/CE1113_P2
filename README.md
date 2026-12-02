@@ -243,7 +243,7 @@ Encender la placa con la microSD puesta. Audio por **Line Out** (jack verde).
 | KEY2 / KEY3 | Canción anterior / siguiente |
 | SW[1:0] | Filtro: `00` bypass, `01` pasa-altos 800 Hz, `10` pasa-banda 300-3000 Hz, `11` ecualizador de 3 bandas |
 | SW2 + SW3-SW7 | Ecualizador de 5 bandas: SW2 lo enciende; SW3-SW7 atenúan 12 dB en 100 Hz, 400 Hz, 1,5 kHz, 4 kHz y 10 kHz |
-| SW9 | Fuente Bluetooth (audio desde la PC con [`ClienteBT/main.py`](ClienteBT/main.py)) |
+| SW9 | Fuente Bluetooth (audio desde la PC con el [cliente Bluetooth](ClienteBT/README.md)) |
 | Potenciómetro en el ADC (canal 0) | Volumen |
 
 | Indicador | Muestra |
@@ -316,7 +316,7 @@ tiempo, el volumen, el filtro activo y la lista de canciones de la SD.
 | Funcionamiento general | Extra: ecualizador de 5 bandas | Extra: audio por Bluetooth |
 |:---:|:---:|:---:|
 | [<img src="docs/imgs/miniaturas/funcionamiento_general_demo.jpg" alt="Video del funcionamiento general" width="230">](docs/vids/funcionamiento_general_demo.mp4) | [<img src="docs/imgs/miniaturas/extra_eq_demo.jpg" alt="Video del ecualizador de 5 bandas" width="230">](docs/vids/extra_eq_demo.mp4) | [<img src="docs/imgs/miniaturas/extra_bluetooth_demo.jpg" alt="Video del streaming por Bluetooth" width="230">](docs/vids/extra_bluetooth_demo.mp4) |
-| Reproducción, controles con KEY0–KEY3, tiempo en los displays, volumen y cambio de filtro con SW1–SW0 (53 s) | Bandas de 100 Hz a 10 kHz ajustadas con SW2–SW7, con el estado en la VGA (2 min 20 s) | Envío de un WAV desde el cliente en Python (`ClienteBT/`) al reproductor por el HC-06 (21 s) |
+| Reproducción en la placa: controles con KEY0–KEY3, tiempo en los displays e información en la VGA (53 s) | Bandas de 100 Hz a 10 kHz ajustadas con SW2–SW7, con el estado en la VGA; grabado en la DE10-Standard (2 min 20 s) | Envío de un WAV desde el cliente en Python (`ClienteBT/`) al reproductor por el HC-06 (21 s) |
 
 ---
 

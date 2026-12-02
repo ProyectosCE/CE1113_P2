@@ -253,7 +253,7 @@ flowchart LR
 
 Offset en bytes = 4 · palabra (16 KB de espacio en `0xFF20_8000`). La fuente (`vga_fuente.sv`,
 generada por `gen_fuente.py`) incluye las letras del español y símbolos de reproductor (play,
-pausa, stop, barra de progreso). Usa unos 10 bloques M10K.
+pausa, stop, barra de progreso). Usa 8 bloques M10K (38 400 bits).
 
 **Justificación:** un modo texto necesita 2 bytes por carácter en lugar de un framebuffer, no
 usa DMA ni la DDR3, y el software no dibuja píxeles: escribir un título son tantas escrituras

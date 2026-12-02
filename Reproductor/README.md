@@ -214,7 +214,7 @@ pixel de 25 MHz (`clk` de 50 MHz / 2) y muestra **80 x 30 caracteres** de 8x16 c
 software solo escribe celdas (carácter + colores); la fuente está en una ROM del FPGA
 (`vga_fuente.sv`, generada con `gen_fuente.py`) e incluye las letras del español y símbolos de
 reproductor. Registros en el encabezado de `vga_texto.sv`; se probó en la placa con el
-reproductor (`sw/reproductor/pantalla.c`). Usa unos 10 bloques M10K (de 397).
+reproductor (`sw/reproductor/pantalla.c`). Usa 8 bloques M10K (de 397).
 
 ## Audio
 
