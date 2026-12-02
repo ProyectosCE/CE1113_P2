@@ -298,18 +298,29 @@ Lista de cumplimiento completa: [`docs/diseno/software.md`](docs/diseno/software
 
 #### Capturas y videos
 
-**Montaje en la DE1-SoC** y **pantalla VGA** del reproductor:
+**Montaje en la DE1-SoC:**
 
 <p align="center">
   <img src="docs/imgs/fpga_setup.jpg" alt="DE1-SoC con el potenciómetro de volumen, el módulo Bluetooth HC-06, la salida VGA y los parlantes" height="420">
-  &nbsp;
-  <img src="docs/imgs/UI.jpg" alt="Interfaz VGA del reproductor: canción, metadatos, tiempo, volumen, filtro y lista de canciones" height="420">
 </p>
 
-En el montaje se ven el potenciómetro de volumen en la protoboard (canal del ADC), el módulo
-Bluetooth HC-06 en JP1, el cable VGA, los parlantes en Line Out y el tiempo en los displays de 7
-segmentos. La pantalla VGA muestra el número de canción, los metadatos, el formato, el estado, el
-tiempo, el volumen, el filtro activo y la lista de canciones de la SD.
+Se ven el potenciómetro de volumen en la protoboard (canal 0 del ADC), el módulo Bluetooth HC-06
+en JP1, el cable VGA, los parlantes en Line Out y el tiempo en los displays de 7 segmentos.
+
+**Pantalla VGA**, versión base (izquierda) y versión final con los créditos extra (derecha):
+
+<p align="center">
+  <img src="docs/imgs/UI.jpg" alt="Interfaz VGA de la versión base del reproductor" height="300">
+  &nbsp;
+  <img src="docs/imgs/UI_2.jpg" alt="Interfaz VGA final en modo Bluetooth, con el ecualizador de 5 bandas" height="300">
+</p>
+
+La versión base ya mostraba la canción N de M, el formato, el estado, el tiempo con su barra, el
+volumen y la lista de canciones de la SD, con los filtros todavía en desarrollo. La versión final
+agrega los metadatos, los tres filtros de `dsp_filter` (SW1–SW0), el estado del ecualizador de 5
+bandas (SW2–SW7, con la frecuencia de cada banda), el modo Bluetooth (SW9) y una barra con la
+ayuda de los controles. En la captura, el reproductor está en modo Bluetooth esperando el stream
+de la PC.
 
 **Videos de demostración** (clic en la imagen para abrir el video):
 
